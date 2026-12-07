@@ -64,7 +64,8 @@ class SimBridgeNode(Node):
         super().__init__('beeware_sim_bridge')
 
         # ---------- Paramètres ----------
-        self.declare_parameter('focal_px', 700.0)
+        # fx de la caméra simu : (640/2) / tan(37.5°) ≈ 417 px (HFOV 75°)
+        self.declare_parameter('focal_px', 417.0)
         self.declare_parameter('marker_size_m', 0.20)
         self.declare_parameter('marker_id', 0)
         self.declare_parameter('aruco_dict', 'DICT_4X4_50')

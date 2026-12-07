@@ -25,8 +25,7 @@ ros2 launch beeware_sim sim.launch.py
 Dans un autre terminal, le suivi ArUco avec le vrai contrôleur :
 
 ```bash
-ros2 launch beeware_bringup control.launch.py
-ros2 topic pub /beeware/mode_command std_msgs/String "{data: 'auto'}" -1
+ros2 launch beeware_bringup control.launch.py bench_mode:=false mode:=auto
 ros2 topic echo /beeware/vision/aruco_target
 ```
 
@@ -34,12 +33,11 @@ Le marqueur ArUco (20×20 cm, ID 0) est à **2 m devant** le drone au spawn.
 
 ## Ton modèle 3D (depuis Windows)
 
-1. Exporte le châssis en **STL** (idéalement en **mètres** ; sinon en mm et
-   laisse `mesh_scale = 0.001` dans `urdf/drone.urdf.xacro`).
-2. Copie-le dans `ros2_ws/src/beeware_sim/meshes/chassis.stl`.
-3. `git add -A && git commit && git push` → `git pull` sur Ubuntu, rebuild,
-   relance. Aucun autre réglage nécessaire (l'URDF référence
-   `package://beeware_sim/meshes/chassis.stl`).
+Le châssis `meshes/Barry.stl` (déjà dans le dépôt, exporté en **mm**) est
+référencé par l'URDF via `package://beeware_sim/meshes/Barry.stl` avec
+`mesh_scale = 0.001`. Pour un autre modèle : déposer le STL dans `meshes/`,
+mettre à jour le nom dans `urdf/drone.urdf.xacro`, et `mesh_scale = 1.0` si le
+STL est déjà en mètres. Le STEP source (`design/Barry.step`) n'est pas versionné.
 
 ## Force des moteurs
 

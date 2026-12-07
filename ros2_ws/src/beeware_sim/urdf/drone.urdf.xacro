@@ -6,9 +6,8 @@
        Repère body : x = avant, y = gauche, z = haut (FLU).
        ============================================================ -->
 
-  <!-- Maillage 3D du châssis :
-       - copier le STL dans ros2_ws/src/beeware_sim/meshes/chassis.stl
-       - STL en millimètres -> laisser 0.001 ; déjà en mètres -> mettre 1.0 -->
+  <!-- Maillage 3D du châssis : meshes/Barry.stl (exporté en millimètres,
+       d'où le scale 0.001 ; mettre 1.0 si le STL est en mètres) -->
   <xacro:property name="mesh_scale" value="0.001"/>
   <xacro:property name="arm" value="0.11"/>
   <xacro:property name="mass" value="1.2"/>
@@ -20,7 +19,7 @@
     </inertial>
     <visual name="chassis_visual">
       <geometry>
-        <mesh filename="package://beeware_sim/meshes/chassis.stl"
+        <mesh filename="package://beeware_sim/meshes/Barry.stl"
               scale="${mesh_scale} ${mesh_scale} ${mesh_scale}"/>
       </geometry>
       <material name="white">
