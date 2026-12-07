@@ -1,10 +1,14 @@
 <?xml version="1.0"?>
 <package format="3">
   <name>beeware_vision</name>
-  <version>0.1.0</version>
-  <description>Vision BeeWare : détection ArUco (DICT_4X4_50, ID 0), stream FPV web et envoi des erreurs au nœud de contrôle via UDP. Tourne avec le Python système (picamera2).</description>
+  <version>0.2.0</version>
+  <description>Vision BeeWare : détection ArUco (DICT_4X4_50) avec estimation de distance par calibration, pont UDP vers ROS (ArucoTarget + CompressedImage), stream MJPEG FPV sur :5000.</description>
   <maintainer>Henry-Léo Martin</maintainer>
   <license>MIT</license>
+
+  <depend>rclpy</depend>
+  <depend>sensor_msgs</depend>
+  <depend>beeware_msgs</depend>
 
   <export>
     <build_type>ament_python</build_type>

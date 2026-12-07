@@ -1,0 +1,184 @@
+<?xml version="1.0"?>
+<robot name="beeware_drone" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ============================================================
+       BeeWare Project - modèle simulé (Gazebo Classic)
+       Repère body : x = avant, y = gauche, z = haut (FLU).
+       ============================================================ -->
+
+  <!-- Maillage 3D du châssis :
+       - copier le STL dans ros2_ws/src/beeware_sim/meshes/chassis.stl
+       - STL en millimètres -> laisser 0.001 ; déjà en mètres -> mettre 1.0 -->
+  <xacro:property name="mesh_scale" value="0.001"/>
+  <xacro:property name="arm" value="0.11"/>
+  <xacro:property name="mass" value="1.2"/>
+
+  <link name="base_link">
+    <inertial>
+      <mass value="${mass}"/>
+      <inertia ixx="0.008" ixy="0.0" ixz="0.0" iyy="0.008" iyz="0.0" izz="0.015"/>
+    </inertial>
+    <visual name="chassis_visual">
+      <geometry>
+        <mesh filename="package://beeware_sim/meshes/chassis.stl"
+              scale="${mesh_scale} ${mesh_scale} ${mesh_scale}"/>
+      </geometry>
+      <material name="white">
+        <color rgba="0.9 0.9 0.9 1.0"/>
+      </material>
+    </visual>
+    <!-- Collision de secours (fonctionne même sans le STL) -->
+    <collision name="chassis_collision">
+      <geometry>
+        <box size="0.30 0.30 0.08"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <!-- Hélices (visuelles, non collisionnantes) -->
+  <xacro:macro name="prop" params="name x y">
+    <link name="${name}_link">
+      <visual>
+        <geometry>
+          <cylinder radius="0.05" length="0.004"/>
+        </geometry>
+        <material name="black">
+          <color rgba="0.05 0.05 0.05 1.0"/>
+        </material>
+      </visual>
+    </link>
+    <joint name="${name}_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${name}_link"/>
+      <origin xyz="${x} ${y} 0.045" rpy="0 0 0"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:prop name="prop_fl" x="${arm}" y="${arm}"/>
+  <xacro:prop name="prop_fr" x="${-arm}" y="${arm}"/>
+  <xacro:prop name="prop_rr" x="${-arm}" y="${-arm}"/>
+  <xacro:prop name="prop_rl" x="${arm}" y="${-arm}"/>
+
+  <!-- Caméra frontale (capteur Gazebo -> /beeware_sim/camera/image_raw) -->
+  <link name="camera_link">
+    <inertial>
+      <mass value="0.02"/>
+      <inertia ixx="1e-5" ixy="0" ixz="0" iyy="1e-5" iyz="0" izz="1e-5"/>
+    </inertial>
+    <visual>
+      <geometry><box size="0.03 0.03 0.03"/></geometry>
+    </visual>
+    <collision>
+      <geometry><box size="0.03 0.03 0.03"/></geometry>
+    </collision>
+  </link>
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+    <origin xyz="0.13 0 -0.02" rpy="0 0 0"/>
+  </joint>
+
+  <!-- IMU -->
+  <link name="imu_link">
+    <inertial>
+      <mass value="0.01"/>
+      <inertia ixx="1e-6" ixy="0" ixz="0" iyy="1e-6" iyz="0" izz="1e-6"/>
+    </inertial>
+  </link>
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="0 0 0.02" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ============================================================
+       Plugins Gazebo
+       ============================================================ -->
+
+  <!-- Poussée + couples des 4 moteurs (plugin custom BeeWare).
+       maxThrustPerMotor = force max d'un moteur en N (commande = 1).
+       Hover pour ${mass} kg : sqrt(m*g/(4*maxThrust)) en commande. -->
+  <gazebo>
+    <plugin name="multirotor" filename="libbeeware_multirotor_plugin.so">
+      <robotNamespace>/beeware_sim</robotNamespace>
+      <maxThrustPerMotor>15.0</maxThrustPerMotor>
+      <yawMoment>0.016</yawMoment>
+      <timeConstant>0.03</timeConstant>
+      <motor><position> 0.11  0.11 0.045</position><direction> 1</direction></motor>
+      <motor><position>-0.11  0.11 0.045</position><direction>-1</direction></motor>
+      <motor><position>-0.11 -0.11 0.045</position><direction> 1</direction></motor>
+      <motor><position> 0.11 -0.11 0.045</position><direction>-1</direction></motor>
+    </plugin>
+  </gazebo>
+
+  <!-- Odométrie ground truth (ENU) -> /beeware_sim/odom, reprise par le pont -->
+  <gazebo reference="base_link">
+    <plugin name="p3d" filename="libgazebo_ros_p3d.so">
+      <ros>
+        <namespace>/beeware_sim</namespace>
+      </ros>
+      <body_name>base_link</body_name>
+      <frame_name>world</frame_name>
+      <update_rate>100.0</update_rate>
+    </plugin>
+  </gazebo>
+
+  <!-- IMU -> /beeware_sim/imu -->
+  <gazebo reference="imu_link">
+    <sensor name="imu_sensor" type="imu">
+      <always_on>true</always_on>
+      <update_rate>200</update_rate>
+      <imu>
+        <angular_velocity>
+          <noise type="gaussian">
+            <mean>0.0</mean><stddev>0.0002</stddev>
+          </noise>
+        </angular_velocity>
+        <linear_acceleration>
+          <noise type="gaussian">
+            <mean>0.0</mean><stddev>0.02</stddev>
+          </noise>
+        </linear_acceleration>
+      </imu>
+      <plugin name="imu_plugin" filename="libgazebo_ros_imu_sensor.so">
+        <ros>
+          <namespace>/beeware_sim</namespace>
+        </ros>
+        <frame_name>imu_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- Caméra -> /beeware_sim/camera/image_raw + camera_info -->
+  <gazebo reference="camera_link">
+    <sensor type="camera" name="camera">
+      <always_on>true</always_on>
+      <update_rate>30</update_rate>
+      <camera name="head">
+        <horizontal_fov>1.3089</horizontal_fov>  <!-- 75 deg -->
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.05</near>
+          <far>30.0</far>
+        </clip>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.007</stddev>
+        </noise>
+      </camera>
+      <plugin name="camera_controller" filename="libgazebo_ros_camera.so">
+        <ros>
+          <namespace>/beeware_sim</namespace>
+        </ros>
+        <camera_name>camera</camera_name>
+        <frame_name>camera_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+</robot>

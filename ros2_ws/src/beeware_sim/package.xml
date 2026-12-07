@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="no"?>
+<package format="3">
+  <name>beeware_sim</name>
+  <version>0.1.0</version>
+  <description>Simulation Gazebo Classic du drone BeeWare : modèle URDF, monde ArUco,
+    plugin multirotor (poussée moteurs) et pont ROS 2 qui rejoue les topics PX4
+    (/fmu/in, /fmu/out) + détection ArUco sur la caméra virtuelle, pour rejouer
+    flight_controller_node et le suivi de cible sans matériel.</description>
+  <maintainer email="henryleo.martin@example.com">Henry-Léo Martin</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>gazebo_ros</depend>
+  <depend>gazebo_dev</depend>
+  <depend>rclcpp</depend>
+  <depend>std_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>px4_msgs</depend>
+  <depend>cv_bridge</depend>
+  <depend>beeware_msgs</depend>
+
+  <exec_depend>xacro</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

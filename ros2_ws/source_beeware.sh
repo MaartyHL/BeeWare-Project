@@ -3,12 +3,12 @@
 WS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$WS/install/setup.bash"
 
-# colcon ne re-enregistre pas toujours les nouveaux packages ament_python dans
+# colcon ne ré-enregistre pas toujours les nouveaux packages ament_python dans
 # install/setup.bash : on ajoute explicitement les préfixes des packages BeeWare.
-for p in beeware_control beeware_vision beeware_bringup; do
+for p in beeware_msgs beeware_link beeware_control beeware_vision beeware_bringup; do
     export AMENT_PREFIX_PATH="$AMENT_PREFIX_PATH:$WS/install/$p"
 done
-for p in beeware_control beeware_vision; do
+for p in beeware_link beeware_control beeware_vision; do
     for d in "$WS"/install/$p/lib/python*/site-packages; do
         [ -d "$d" ] && export PYTHONPATH="$d:$PYTHONPATH"
     done

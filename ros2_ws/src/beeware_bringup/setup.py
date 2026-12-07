@@ -6,7 +6,7 @@ package_name = 'beeware_bringup'
 
 setup(
     name=package_name,
-    version='0.1.0',
+    version='0.2.0',
     packages=[package_name],
     data_files=[
         ('share/ament_index/resource_index/packages', ['resource/' + package_name]),
@@ -16,6 +16,6 @@ setup(
     install_requires=['setuptools'],
     zip_safe=True,
     maintainer='Henry-Léo Martin',
-    description='Launch files BeeWare.',
+    description='Launch files BeeWare : beeaware (complet), link, vision, control.',
     license='MIT',
 )

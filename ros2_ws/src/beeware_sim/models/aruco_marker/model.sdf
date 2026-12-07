@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<sdf version="1.6">
+  <model name="aruco_marker">
+    <static>true</static>
+    <link name="link">
+      <collision name="collision">
+        <geometry>
+          <box><size>0.012 0.20 0.20</size></box>
+        </geometry>
+      </collision>
+      <visual name="visual">
+        <geometry>
+          <box><size>0.012 0.20 0.20</size></box>
+        </geometry>
+        <material>
+          <script>
+            <uri>model://aruco_marker/materials</uri>
+            <name>ArucoMarker/Aruco</name>
+          </script>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

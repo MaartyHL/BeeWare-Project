@@ -1,0 +1,17 @@
+{
+  "image_width": 1456,
+  "image_height": 1088,
+  "fps": 30,
+  "focal_px": 1740.0,
+  "marker_size_m": 0.03,
+  "marker_id": 0,
+  "aruco_dict": "DICT_4X4_50",
+  "min_marker_px": 8,
+  "stream_width": 640,
+  "stream_height": 480,
+  "jpeg_quality": 70,
+  "mjpeg_port": 5000,
+  "udp_target_host": "127.0.0.1",
+  "udp_target_port": 9876,
+  "udp_image_port": 9877
+}

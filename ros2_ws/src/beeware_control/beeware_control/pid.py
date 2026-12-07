@@ -1,14 +1,19 @@
 """Classe PID réutilisable pour le contrôle de vol BeeWare.
 
-- clamp de la sortie (out_min / out_max)
-- anti-windup : clamp de l'intégrale (i_max)
-- dérivée filtrée (d_alpha) ; on peut passer la dérivée de la mesure
-  (derivative=...) pour éviter le « derivative kick » quand la consigne change.
+Caractéristiques :
+  - clamp de la sortie (out_min / out_max) ;
+  - anti-windup : clamp de l'intégrale (i_max) ;
+  - dérivée filtrée (d_alpha, 1.0 = pas de filtrage) ; on peut fournir la
+    dérivée de l'erreur directement (paramètre `derivative`), typiquement
+    d(erreur)/dt = -d(mesure)/dt quand la consigne est constante, ce qui
+    évite le « derivative kick » lors d'un changement de consigne ;
+  - `set_gains()` permet de modifier kp/ki/kd à chaud (ros2 param set).
 """
 
 
 class PID:
-    def __init__(self, kp=0.0, ki=0.0, kd=0.0, out_min=-1e9, out_max=1e9, i_max=1e9, d_alpha=0.2):
+    def __init__(self, kp=0.0, ki=0.0, kd=0.0, out_min=-1e9, out_max=1e9,
+                 i_max=1e9, d_alpha=0.2):
         self.kp = kp
         self.ki = ki
         self.kd = kd
@@ -21,7 +26,17 @@ class PID:
         self.prev_deriv = 0.0
         self.has_prev = False
 
+    def set_gains(self, kp=None, ki=None, kd=None):
+        """Mise à jour à chaud des gains (conservateur : None = inchangé)."""
+        if kp is not None:
+            self.kp = kp
+        if ki is not None:
+            self.ki = ki
+        if kd is not None:
+            self.kd = kd
+
     def reset(self):
+        """Réinitialise l'intégrale et la dérivée (à faire à chaque changement de mode)."""
         self.integral = 0.0
         self.prev_error = 0.0
         self.prev_deriv = 0.0
@@ -30,9 +45,10 @@ class PID:
     def compute(self, error, dt, derivative=None):
         """Retourne la commande pour l'erreur donnée.
 
-        dt : pas de temps en secondes.
-        derivative : d(erreur)/dt si on la connaît (ex : -d(mesure)/dt quand la
-        consigne est constante) ; sinon la dérivée est calculée sur l'erreur.
+        error      : consigne - mesure (dans l'unité de la consigne)
+        dt         : pas de temps en secondes
+        derivative : d(erreur)/dt si on la connaît déjà (ex : -d(mesure)/dt
+                     quand la consigne est fixe) ; sinon calculée sur l'erreur
         """
         if dt <= 0.0:
             dt = 1e-3

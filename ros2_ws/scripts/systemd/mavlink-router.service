@@ -1,0 +1,12 @@
+[Unit]
+Description=mavlink-router (pont UART Pixhawk <-> UDP local BeeWare)
+After=systemd-udevd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/mavlink-router -c /etc/mavlink-router/main.conf
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

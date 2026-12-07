@@ -1,0 +1,2 @@
+# Déposer ici le châssis : chassis.stl (sera référencé par l'URDF).
+# Unités : exporter en mètres, ou ajuster mesh_scale dans drone.urdf.xacro.

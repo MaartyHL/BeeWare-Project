@@ -1,0 +1,19 @@
+# ============================================================================
+# BeeWare Project - configuration du pont MAVLink (beeware_link/mavlink_bridge_node)
+# Toutes les données de la Pixhawk reçues en UART sont publiées sur
+# /beeware/mavlink/<nom_du_message> (JSON) ; les canaux RC sur /beeware/rc/channels.
+# ============================================================================
+mavlink_bridge_node:
+  ros__parameters:
+    # Transport MAVLink :
+    #  - "udp:127.0.0.1:14661"  : via mavlink-router (RECOMMANDÉ, voir scripts/setup_link.sh)
+    #  - "serial:/dev/ttyAMA0:921600" : UART directe (MicroXRCEAgent doit alors être arrêté)
+    url: "udp:127.0.0.1:14661"
+
+    heartbeat_hz: 1.0        # heartbeat de l'ordinateur de bord envoyé à la Pixhawk
+    publish_raw: false       # true = publie aussi les trames brutes sur /beeware/mavlink/raw_in
+    topic_hz_cap: 25.0       # débit max par topic JSON (0 = illimité)
+
+    # Streams demandés à la Pixhawk au démarrage : "NOM:hz,NOM:hz,..."
+    # (hz = 0 -> défaut PX4, -1 -> arrêt du stream)
+    request_streams: "HEARTBEAT:1,SYS_STATUS:1,BATTERY_STATUS:1,POWER_STATUS:1,STATUSTEXT:2,GPS_RAW_INT:2,GLOBAL_POSITION_INT:2,LOCAL_POSITION_NED:20,ATTITUDE:30,ATTITUDE_QUATERNION:20,VFR_HUD:5,RC_CHANNELS:10,HOME_POSITION:1,NAV_CONTROLLER_OUTPUT:5,POSITION_TARGET_LOCAL_NED:5,ATTITUDE_TARGET:5,HIGHRES_IMU:10,SCALED_IMU3:5,RAW_IMU:5,SCALED_PRESSURE:2,DISTANCE_SENSOR:5,OPTICAL_FLOW_RAD:5,ESC_STATUS:2,SERVO_OUTPUT_RAW:10,ACTUATOR_OUTPUTS:10,EKF_STATUS_REPORT:2,VIBRATION:2,SYSTEM_TIME:1,TIMESYNC:1,MISSION_CURRENT:1"

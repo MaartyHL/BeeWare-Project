@@ -28,6 +28,13 @@ ros2_ws/install/
 ros2_ws/log/
 .colcon/
 
+# --- Logs de vol (ros2 bag) ---
+logs/
+~/BeeWare-Project/logs/
+*.bag/
+*.db3
+*.mcap
+
 # --- Python & Environnements virtuels ---
 __pycache__/
 *.py[cod]

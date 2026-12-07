@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>beeware_link</name>
+  <version>0.2.0</version>
+  <description>Pont MAVLink UART &lt;-&gt; ROS 2 : récupère toutes les données de la Pixhawk (topics /beeware/mavlink/*, /beeware/rc/channels) et envoie des commandes (arm, mode, streams).</description>
+  <maintainer>Henry-Léo Martin</maintainer>
+  <license>MIT</license>
+
+  <depend>rclpy</depend>
+  <depend>std_msgs</depend>
+  <depend>beeware_msgs</depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

@@ -1,0 +1,113 @@
+# ============================================================================
+# BeeWare Project - RÉGLAGES DU PILOTAGE (flight_controller_node)
+# ----------------------------------------------------------------------------
+# Toutes ces valeurs sont des paramètres ROS 2 modifiables À CHAUD pendant le
+# vol (effet immédiat, sans redémarrage) :
+#   ros2 param set /flight_controller_node att_kp 3.5
+#   ros2 param get /flight_controller_node hover_thrust
+#   ros2 param dump /flight_controller_node > sauvegarde.yaml
+# État interne en direct : ros2 topic echo /beeware/control/debug
+# Procédure de réglage : voir docs/controle.md, réglages QGC : docs/qgc_setup.md
+# ============================================================================
+flight_controller_node:
+  ros__parameters:
+
+    # ----------------------- Général -----------------------
+    mode: "manual"            # manual (RC assistée) | hold (sur-place offboard)
+                              # | auto (hold puis suivi ArUco) | off
+    bench_mode: true          # true = banc SANS hélices (poussée bridée)
+                              # false = vol réel (à passer explicitement !)
+    control_hz: 50.0          # boucle de contrôle (PX4 exige >= 2 Hz de preuve de vie,
+                              # et le flux de setpoints doit tourner >= 1 s AVANT
+                              # de passer PX4 en mode Offboard)
+
+    # ----------------- Radiocommande T8FB (mode 2) -----------------
+    rc_channel_roll: 1        # manche droit horizontal
+    rc_channel_pitch: 2       # manche droit vertical
+    rc_channel_throttle: 3    # manche gauche vertical (PAS auto-centré -> gaz direct)
+    rc_channel_yaw: 4         # manche gauche horizontal -> LACET
+    rc_invert_roll: false     # à true si le drone part à l'envers (1 vol d'essai au sol)
+    rc_invert_pitch: false
+    rc_invert_throttle: false
+    rc_invert_yaw: false
+    stick_deadband: 0.08      # zone morte des manches (0..1)
+    stick_expo: 0.25          # douceur autour du centre (0 = linéaire)
+    rc_timeout_s: 1.0         # perte RC -> maintien sur place / descente douce
+
+    # ----------------- Pilotage manuel -----------------
+    pilot_style: "stabilise"  # "stabilise" : manche -> assiette (remise à plat auto)
+                             # "direct"    : manche -> taux de rotation (plus vif)
+    max_tilt_rad: 0.30        # inclinaison max du manche droit (rad, ~17 deg)
+                             # XING2 2755KV + 4" = très vif : rester doux
+    max_rate_rp: 0.8          # taux max roll/pitch (rad/s)
+    max_yaw_rate: 1.5          # taux max de lacet (rad/s)
+    hold_xy_when_released: true   # manche droit relâché -> MAINTIEN DE POSITION
+    yaw_hold_when_centered: true   # lacet relâché -> maintien du cap courant
+
+    # ----------------- Sécurité pilote (mode auto) -----------------
+    stick_override: true      # bouger manche droit ou lacet en mode auto -> retour manual
+    override_stick: 0.30      # seuil de déclenchement (0..1 normalisé)
+
+    # ----------------- Poussée (gaz direct, style FPV) -----------------
+    # Le manche de gaz n'est pas centré : la valeur est une carte DIRECTE
+    # stick [0..1] -> poussée [thrust_idle..thrust_full]. Lâché = il reste !
+    thrust_idle: 0.10         # poussée stick à 0 (léger ralenti)
+    thrust_full: 0.85         # poussée stick à fond
+    # Hover : XING2 2755KV + hélices 4" sur 4S, poussée max ~1.0-1.2 kg/moteur
+    # -> pour un drone de ~0.8-1.0 kg, hover_thrust ~ 0.20-0.35.
+    # RÉGLER EN VOL ATTACHÉ (ou à la main) : monter le gaz manuel jusqu'à ce que
+    # le drone soit « léger », noter la valeur du stick, puis :
+    #   ros2 param set /flight_controller_node hover_thrust <valeur>
+    hover_thrust: 0.30        # poussée de base du stationnaire (hold/auto)
+    descend_thrust: 0.30      # descente douce si perte RC sans position valide
+    bench_thrust_min: 0.05    # bride de poussée en mode banc
+    bench_thrust_max: 0.35
+
+    # ----------------- PID assiette (roll/pitch) -----------------
+    # erreur d'angle (rad) -> taux de rotation (rad/s). PX4 fait la boucle
+    # de taux interne (réglée par QGC) : ne montez pas trop fort en Kp.
+    att_kp: 3.0               # montez jusqu'à oscillation, redescendez de ~30 %
+    att_ki: 0.1               # compense un trim moteur / déséquilibre
+    att_kd: 0.15              # amortit ; trop haut = bruit / vibration
+
+    # ----------------- PID cap (yaw) -----------------
+    # erreur de cap (rad) -> taux de lacet (rad/s)
+    yaw_kp: 2.0
+    yaw_ki: 0.1
+    yaw_kd: 0.05
+
+    # ----------------- PID altitude (modes auto / maintien) -----------------
+    # erreur de hauteur (m) -> delta de poussée. Base = hover_thrust.
+    alt_kp: 0.40
+    alt_ki: 0.08
+    alt_kd: 0.25
+    alt_out_max: 0.25         # delta max (0..1)
+    alt_err_max: 1.0          # clamp de l'erreur (m) : JAMAIS de montée pleine
+                             # puissance, même si z saute à l'entrée du mode
+
+    # ----------------- Maintien de position (cascade) -----------------
+    # erreur de position (m) -> vitesse (m/s) -> assiette (rad)
+    pos_kp: 1.0               # vitesse max de retour au point (via pos_out_max)
+    pos_ki: 0.0               # laisser 0 au début, utile contre le vent constant
+    pos_kd: 0.15
+    pos_out_max: 1.2           # vitesse horizontale max du maintien (m/s)
+    vel_kp: 0.4               # erreur de vitesse (m/s) -> assiette (rad)
+
+    # ----------------- Suivi ArUco (marqueur 3 cm, consigne 3 m) -----------------
+    target_distance_m: 3.0    # distance de consigne au marqueur
+    dist_kp: 0.20             # erreur de distance (m) -> assiette d'avance (rad)
+    dist_ki: 0.01              # corrige un biais de vitesse permanente
+    dist_kd: 0.10              # amortit l'aller-retour trop loin/trop près
+    dist_out_max: 0.18         # assiette max pour la distance (rad, ~10 deg)
+    track_yaw_kp: 1.2          # erreur horizontale normalisée -> taux de lacet (rad/s)
+    track_yaw_out_max: 0.6    # taux de lacet max pendant le suivi
+    track_alt_kp: 0.25        # erreur verticale normalisée -> trim de poussée
+    track_alt_out_max: 0.10   # trim max (0..1)
+    deadband_norm: 0.04       # zone morte des erreurs normalisées (évite le tremblement)
+    aruco_median_n: 3         # filtre médian sur la distance (nb d'images)
+    watchdog_vision_s: 0.4    # marqueur perdu depuis ce temps -> maintien sur place
+
+    # ----------------- Lissage des sorties -----------------
+    slew_tilt_rad_s: 1.5      # variation max des consignes d'assiette (rad/s)
+    slew_rate_rad_s: 4.0      # variation max des taux de consigne (rad/s)
+    out_alpha: 0.6            # poids du nouvel échantillon (1 = pas de lissage)

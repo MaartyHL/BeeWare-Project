@@ -6,7 +6,7 @@ package_name = 'beeware_control'
 
 setup(
     name=package_name,
-    version='0.1.0',
+    version='0.2.0',
     packages=[package_name],
     data_files=[
         ('share/ament_index/resource_index/packages', ['resource/' + package_name]),
@@ -16,12 +16,11 @@ setup(
     install_requires=['setuptools'],
     zip_safe=True,
     maintainer='Henry-Léo Martin',
-    description='Contrôle de vol autonome BeeWare : hover PID + suivi ArUco vers PX4 Offboard.',
+    description='Pilotage BeeWare : manual assisté (gaz direct, maintien si manches relâchés), hover PID, suivi ArUco 3 cm à 3 m, vers PX4 Offboard.',
     license='MIT',
     entry_points={
         'console_scripts': [
-            'auto_hover_node = beeware_control.auto_hover_node:main',
-            'aruco_follower = beeware_control.aruco_follower:main',
+            'flight_controller_node = beeware_control.flight_controller_node:main',
         ],
     },
 )
