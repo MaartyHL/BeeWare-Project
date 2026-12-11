@@ -38,14 +38,15 @@ def producer():
         gray = buf[:H]                                   # plan Y = image N&B
 
         corners, ids, _ = detector.detectMarkers(gray)
+        vis = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)          # copie couleur pour l'affichage
         if ids is not None:
             largeur_px = np.linalg.norm(corners[0][0][0] - corners[0][0][1])
             distance_m = F_PX * MARKER_M / largeur_px
-            cv2.aruco.drawDetectedMarkers(gray, corners, ids)   # contour sur l'image
+            cv2.aruco.drawDetectedMarkers(vis, corners, ids, borderColor=(0, 255, 0))  # contour VERT
             if n % 10 == 0:
                 print(f"ArUco id={ids[0][0]}  largeur={largeur_px:.1f}px  distance={distance_m:.2f} m", flush=True)
 
-        small = cv2.resize(gray, (STREAM_W, STREAM_H))        # stream allégé
+        small = cv2.resize(vis, (STREAM_W, STREAM_H))           # stream allégé
         ok, jpg = cv2.imencode('.jpg', small, [cv2.IMWRITE_JPEG_QUALITY, JPEG_Q])
         with lock:
             frame_jpeg = jpg.tobytes()
