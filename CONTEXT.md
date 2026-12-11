@@ -24,7 +24,7 @@ Drone autonome qui **suit un marqueur ArUco** (pose 3D connue) :
 | FC | Pixhawk, firmware **PX4**, pilotée aussi depuis **QGroundControl (QGC)** |
 | Ordinateur embarqué | **Raspberry Pi 5 "barrypi"** (login `martin`) — gère caméra + OFFBOARD + vidéo |
 | Lien Pi ↔ Pixhawk | UART **TELEM2** ↔ GPIO : TX→GPIO15(RX), RX→GPIO14(TX), GND commun. `/dev/ttyAMA0` = `/dev/serial0`, **921600 8N1** |
-| Caméra | Pi Camera sur la Pi 5 (modèle exact à confirmer, voir §9) |
+| Caméra | **Pi Global Shutter Camera (capteur Sony IMX296)** : 1440x1080, diagonale CMOS 6,3 mm, objectif **C-mount 3,0 mm F/1.6** |
 | Moteurs | 2755 KV |
 | ESC | 4-en-1 70 A |
 | Radio | Télécommande avec récepteur sur la Pixhawk (un canal doit être assigné au mode **Offboard** dans QGC) |
@@ -80,11 +80,17 @@ BeeWare-Project/
 - **Marqueur visible** → setpoint = point à **3 m** du marqueur (suivi de distance).
 - Watchdog : si les setpoints s'interrompent, PX4 repasse en failsafe tout seul.
 
-### Le marqueur
-- Marqueur ArUco **2 cm de côté**, cible à **3 m**.
-- ⚠️ À 3 m, 2 cm ≈ 11 px sur une caméra 1080p/60° (f≈1660 px) : **limite de détectabilité**.
-  Vérification prévue à l'étape vision : mesurer la taille en pixels réelle et ajuster
-  (dictionnaire 4x4, caméra HQ avec objectif si besoin).
+### Le marqueur — calcul optique (caméra IMX296 + objectif 3,0 mm)
+
+- Capteur 6,3 mm de diagonale (4:3) → largeur ≈ 5,04 mm. Focale 3,0 mm → champ horizontal
+  ≈ 80°, soit **f ≈ 858 px** sur les 1440 px de largeur.
+- Taille apparente d'un objet : `px = f × taille_m / distance_m`.
+  - **2 cm à 3 m → ≈ 5,7 px** : ❌ **PAS détectable** (ArUco 4x4 a besoin de ~20 px minimum).
+  - 2 cm à 1 m → ≈ 17 px : limite.
+  - Avec un **objectif 12 mm** (C-mount remplaçable) → f ≈ 3430 px → 2 cm à 3 m ≈ **23 px** : ✅ détectable.
+- 📌 **Décision** : tant qu'on n'a pas d'objectif plus long, on teste la détection à courte
+  distance (0,5–1 m). Pour le vrai 3 m, il faudra un objectif ~12 mm (ou un marqueur plus grand).
+  La mesure réelle à l'étape vision (step1_detect.py) confirmera ces chiffres.
 
 ### Retour vidéo
 - Stream **MJPEG over HTTP** depuis la Pi (endpoint type `http://barrypi:8000/video`),
@@ -127,9 +133,11 @@ pgrep -a mavlink-routerd                  # doit être vide avant un test série
 python3 flight/link.py                    # test rapide du lien MAVLink
 ```
 
-## 9. Questions ouvertes (à compléter au fur et à mesure)
+## 9. Questions / réponses actées
 
-- Modèle exact de la caméra Pi (v3 / HQ + objectif ?) et focale
-- Batterie (nombre de cellules S) et autonomie visée
-- Canal RC assigné au mode Offboard dans QGC (à vérifier)
-- Plage d'altitude de hover souhaitée (ex: 1,5 m au-dessus du sol)
+- ✅ **Caméra** : Pi Global Shutter Camera IMX296, objectif C-mount 3,0 mm F/1.6 (voir calcul optique §4).
+- ✅ **Alimentation** : batterie non définie — le drone est sur **alimentation stabilisée de labo** pour tous les tests.
+- ✅ **Mode Offboard** : assigné au **canal RC 4** dans QGC.
+- ✅ **Réseau** : Pi et PC sur le même réseau (172.20.10.x) → retour vidéo HTTP OK.
+- ⬜ **Altitude de hover cible** (ex: 1,5 m) : à définir quand on écrira `config.yaml`.
+- ⬜ **Objectif plus long (12 mm)** pour tenir les 3 m avec un marqueur 2 cm : à acheter ou pas.
