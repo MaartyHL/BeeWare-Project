@@ -85,19 +85,19 @@ BeeWare-Project/
 - Capteur 6,3 mm de diagonale (4:3) → largeur ≈ 5,04 mm. Focale 3,0 mm → champ horizontal
   ≈ 80°, soit **f ≈ 858 px** sur les 1440 px de largeur.
 - Taille apparente : `px = f × taille_m / distance_m` = `858 × taille / distance`.
-- **Spécification actuelle** : ArUco **6x6**, **3 cm** de côté, suivi à **2 m** (fallback : marqueur 5 cm).
-  Un 6x6 a besoin d'environ **25–30 px** minimum pour être détecté fiablement.
+- **Spécification actuelle** : ArUco **4x4**, **3 cm** de côté, suivi à **2 m** (fallback : marqueur 5 cm).
+  Un 4x4 a besoin d'environ **18–20 px** minimum pour être détecté fiablement.
 
 | Marqueur | Distance | Taille en px (objectif 3 mm) | Verdict |
 |---|---|---|---|
-| 3 cm (6x6) | 2 m | ≈ 13 px | ❌ insuffisant |
-| 5 cm (6x6) | 2 m | ≈ 21 px | ⚠️ limite, instable |
-| 3 cm (6x6) | 1 m | ≈ 26 px | ⚠️ acceptable en test |
-| 3 cm (6x6) | 2 m, objectif **12 mm** | ≈ 51 px | ✅ confortable |
-| 5 cm (6x6) | 2 m, objectif **12 mm** | ≈ 86 px | ✅ très confortable |
+| 3 cm (4x4) | 2 m | ≈ 13 px | ❌ insuffisant |
+| 5 cm (4x4) | 2 m | ≈ 21 px | ⚠️ limite, instable |
+| 3 cm (4x4) | 1 m | ≈ 26 px | ⚠️ acceptable en test |
+| 3 cm (4x4) | 2 m, objectif **12 mm** | ≈ 51 px | ✅ confortable |
+| 5 cm (4x4) | 2 m, objectif **12 mm** | ≈ 86 px | ✅ très confortable |
 
 - 📌 **Décision** : avec l'objectif 3 mm, le suivi à 2 m n'est pas fiable même avec 5 cm.
-  On développe/test à **~1 m** (3 cm → ~26 px, OK pour un 6x6). Pour le vrai 2 m,
+  On développe/test à **~1 m** (3 cm → ~26 px, OK pour un 4x4). Pour le vrai 2 m,
   il faudra un **objectif C-mount ~12 mm** (f ≈ 3430 px). La mesure réelle à l'étape
   vision (`step1_detect.py`) confirmera ces chiffres avec la vraie caméra.
 
@@ -149,6 +149,6 @@ python3 flight/link.py                    # test rapide du lien MAVLink
 - ✅ **Alimentation** : batterie non définie — le drone est sur **alimentation stabilisée de labo** pour tous les tests.
 - ✅ **Mode Offboard** : assigné au **canal RC 4** dans QGC.
 - ✅ **Réseau** : Pi et PC sur le même réseau (172.20.10.x) → retour vidéo HTTP OK.
-- ✅ **Marqueur** : ArUco **6x6, 3 cm**, cible **2 m** (fallback 5 cm) — voir tableau optique §4. Test à ~1 m tant que l'objectif 3 mm est monté.
+- ✅ **Marqueur** : ArUco **4x4, 3 cm**, cible **2 m** (fallback 5 cm) — voir tableau optique §4. Test à ~1 m tant que l'objectif 3 mm est monté.
 - ⬜ **Altitude de hover cible** (ex: 1,5 m) : à définir quand on écrira `config.yaml`.
 - ⬜ **Objectif C-mount 12 mm** : nécessaire pour tenir 2 m avec 3 cm — à acheter ou pas.
