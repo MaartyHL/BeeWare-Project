@@ -87,3 +87,6 @@ netplan*.yaml
 # Gros fichiers CAD (gardes en local, jamais sur GitHub)
 design/Barry.step
 design/Barry_fullres.stl
+design/*.step
+design/*.stl
+cao/
