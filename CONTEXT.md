@@ -144,7 +144,8 @@ python3 flight/link.py                    # test rapide du lien MAVLink
 
 ## 9. Questions / réponses actées
 
-- ✅ **Caméra** : Pi Global Shutter Camera IMX296, objectif C-mount 3,0 mm F/1.6 (voir calcul optique §4).
+- ✅ **Caméra** : Pi Global Shutter Camera IMX296 (**monochrome**), objectif C-mount 3,0 mm F/1.6 (voir calcul optique §4).
+  - Lecture caméra optimisée : `format: "YUV420"` + `gray = buf[:H]` → image N&B 1 octet/px, **aucun cvtColor**.
 - ✅ **Alimentation** : batterie non définie — le drone est sur **alimentation stabilisée de labo** pour tous les tests.
 - ✅ **Mode Offboard** : assigné au **canal RC 4** dans QGC.
 - ✅ **Réseau** : Pi et PC sur le même réseau (172.20.10.x) → retour vidéo HTTP OK.
