@@ -43,9 +43,10 @@ while True:
         if n % 30 == 0:
             cv2.imwrite("snapshot.jpg", img)
 
-    cv2.imshow("detect", img)               # OK sur PC ; retiré sur Pi (headless)
-    if cv2.waitKey(1) == 27:                # Echap pour quitter
-        break
+    if not ON_PI:                            # la Pi est headless : pas de fenetre
+        cv2.imshow("detect", img)
+        if cv2.waitKey(1) == 27:            # Echap pour quitter (PC uniquement)
+            break
     if n >= 600:
         break
 
