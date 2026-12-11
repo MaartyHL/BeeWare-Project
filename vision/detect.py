@@ -7,6 +7,9 @@ import numpy as np
 
 ON_PI = platform.machine() == "aarch64"
 
+F_PX = 700 #focale effective calibrée (ojectif 3mm, mesures réelles Pi)
+MARKER_M = 0.03 #taille réelle du marqueur imprimé
+
 if ON_PI:
     from picamera2 import Picamera2
     W, H = 1440, 1080
@@ -39,7 +42,8 @@ while True:
     if ids is not None:
         largeur_px = np.linalg.norm(corners[0][0][0] - corners[0][0][1])
         cv2.aruco.drawDetectedMarkers(img, corners, ids)
-        print("id =", ids[0][0], "largeur_px =", round(largeur_px, 1))
+        distance_m = F_PX * MARKER_M / largeur_px
+        print("id =", ids[0][0], "largeur_px =", round(largeur_px, 1), "distance_m =", round(distance_m, 2))
         if n % 30 == 0:
             cv2.imwrite("snapshot.jpg", img)
 
