@@ -97,9 +97,12 @@ BeeWare-Project/
 | 5 cm (4x4) | 2 m, objectif **12 mm** | ≈ 86 px | ✅ très confortable |
 
 - 📌 **Décision** : avec l'objectif 3 mm, le suivi à 2 m n'est pas fiable même avec 5 cm.
-  On développe/test à **~1 m** (3 cm → ~26 px, OK pour un 4x4). Pour le vrai 2 m,
-  il faudra un **objectif C-mount ~12 mm** (f ≈ 3430 px). La mesure réelle à l'étape
-  vision (`step1_detect.py`) confirmera ces chiffres avec la vraie caméra.
+  On développe/test à **~1 m**. Pour le vrai 2 m, il faudra un **objectif C-mount ~12 mm**.
+- 📏 **Mesures réelles sur la Pi (objectif 3 mm, marqueur 4x4 3 cm)** — `vision/detect.py` :
+  - 1 m → `largeur_px ≈ 20` ; 50 cm → `largeur_px ≈ 47`
+  - → **focale effective calibrée : f ≈ 700 px** (formule `f = px × d / taille`)
+  - → à 2 m : ~10 px, **non détectable** (confirme le besoin du 12 mm pour 2 m)
+  - **Formule de distance utilisée ensuite** : `distance_m = f × taille_m / largeur_px` = `700 × 0,03 / largeur_px`
 
 ### Retour vidéo
 - Stream **MJPEG over HTTP** depuis la Pi (endpoint type `http://barrypi:8000/video`),
