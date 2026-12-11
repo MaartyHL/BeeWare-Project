@@ -90,3 +90,6 @@ design/Barry_fullres.stl
 design/*.step
 design/*.stl
 cao/
+
+# artefacts de test générés sur la Pi
+snapshot.jpg

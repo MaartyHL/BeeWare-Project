@@ -51,7 +51,7 @@ while True:
         cv2.imshow("detect", img)
         if cv2.waitKey(1) == 27:            # Echap pour quitter (PC uniquement)
             break
-    if n >= 600:
+    if n >= 1000:
         break
 
 if ON_PI:
