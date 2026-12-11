@@ -140,7 +140,9 @@ BeeWare-Project/
    (remplace `video_stream.py` pour le dev ; garder `detect.py` comme test unitaire)
 8. ⬜ Vision+Flight : `flight/offboard_track.py` — suivi à 3 m du marqueur 2 cm
 9. ⬜ Intégration finale + tests en vol (hélices d'abord démontées, puis essai court)
-10. ⬜ (Plus tard) branchement ROS 2 — l'ancien code est dans `archive/ros2_ws/`
+10. ⬜ **ROS 2 (objectif pédagogique)** : reprendre la logique qui marche (vision + offboard)
+    et la découper en nodes ROS 2 (vision_node → topic /aruco, control_node → MAVLink, launch file).
+    Ancien code ROS 2 de référence dans `archive/ros2_ws/`. Le cœur reste en Python pur tant que ça vole.
 
 ## 8. Commandes de survie (Pi)
 
