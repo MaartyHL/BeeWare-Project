@@ -127,9 +127,12 @@ BeeWare-Project/
 ## 7. Feuille de route (étapes, dans l'ordre)
 
 1. ✅ Lien série Pi↔Pixhawk réparé et vérifié (HEARTBEAT reçu, ~1666 msg/5 s)
-2. ⬜ Vision : `vision/step1_detect.py` — caméra + détection ArUco + taille en pixels
-3. ⬜ Vision : distance estimée du marqueur (solvePnP ou taille apparente)
-4. ⬜ Flight : `flight/link.py` — wrapper connexion propre (heartbeat GCS + réception)
+2. ✅ Vision : `vision/detect.py` — caméra + détection ArUco 4x4 + taille en pixels (PC webcam OK, Pi OK)
+3. ✅ Vision : distance estimée par taille apparente `d = f × taille / px` — **validé sur Pi** : 1 m → 1.0, 50 cm → 0.5 (f=700 px, marqueur 3 cm)
+4. ⬜ Flight : `flight/link.py` — wrapper connexion propre (heartbeat GCS + réception) — **EN COURS**
+   - À faire : connexion `/dev/ttyAMA0` 921600 (env conda `ros2_env`), `heartbeat_send(6,8,0,0,4,3)`,
+     boucle `recv_match` qui affiche le HEARTBEAT de la Pixhawk (custom_mode + armé).
+   - Avant chaque test série : `pgrep -a mavlink-routerd; pgrep -a MicroXRCEAgent` → rien.
 5. ⬜ Flight : `flight/offboard_hover.py` — OFFBOARD + hover altitude fixe (sans caméra)
 6. ⬜ Flight : `flight/config.yaml` — toutes les variables de réglage centralisées
 7. ⬜ Flight : `flight/video_stream.py` — retour vidéo MJPEG sur le PC
