@@ -143,10 +143,19 @@ BeeWare-Project/
 ## 8. Commandes de survie (Pi)
 
 ```bash
-cd ~/BeeWare-Project && git pull          # récupérer le code du PC
-pgrep -a mavlink-routerd                  # doit être vide avant un test série
-python3 flight/link.py                    # test rapide du lien MAVLink
+cd ~/BeeWare-Project && git pull --no-rebase   # récupérer le code du PC
+pgrep -a mavlink-routerd                        # doit être vide avant un test série
+pgrep -a MicroXRCEAgent                         # idem
 ```
+
+### Règle d'environnement Python sur la Pi (IMPORTANT)
+- Le venv conda `ros2_env` n'est **plus auto-activé** (ligne commentée dans `~/.bashrc`,
+  backup `~/.bashrc.bak`). Ne plus rien mettre dans `/etc/environment`.
+- **Vision / caméra** (picamera2 + cv2 système) : terminal normal, `python3 vision/detect.py`
+  ou `python3 vision/video_stream.py` → utilise `/usr/bin/python3` directement.
+- **MAVLink / PX4** (pymavlink) : activer le venv à la main : `micromamba activate ros2_env`
+  puis `python3 flight/link.py`.
+- Ne jamais mélanger : si `echo $PYTHONPATH` affiche un chemin `ros2_env`, faire `unset PYTHONPATH`.
 
 ## 9. Questions / réponses actées
 
