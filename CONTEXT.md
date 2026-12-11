@@ -135,7 +135,9 @@ BeeWare-Project/
    - Avant chaque test série : `pgrep -a mavlink-routerd; pgrep -a MicroXRCEAgent` → rien.
 5. ⬜ Flight : `flight/offboard_hover.py` — OFFBOARD + hover altitude fixe (sans caméra)
 6. ⬜ Flight : `flight/config.yaml` — toutes les variables de réglage centralisées
-7. ⬜ Flight : `flight/video_stream.py` — retour vidéo MJPEG sur le PC
+7. ✅ Vision : `vision/aruco_stream.py` — **tout-en-un** : détection pleine résolution +
+   distance dans le terminal + stream annoté (contour ArUco) sur `http://172.20.10.6:8000/`
+   (remplace `video_stream.py` pour le dev ; garder `detect.py` comme test unitaire)
 8. ⬜ Vision+Flight : `flight/offboard_track.py` — suivi à 3 m du marqueur 2 cm
 9. ⬜ Intégration finale + tests en vol (hélices d'abord démontées, puis essai court)
 10. ⬜ (Plus tard) branchement ROS 2 — l'ancien code est dans `archive/ros2_ws/`
