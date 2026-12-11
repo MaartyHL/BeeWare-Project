@@ -83,3 +83,7 @@ wpa_supplicant*.conf
 netplan*.yaml
 *.ovpn
 *.pcap
+
+# Gros fichiers CAD (gardes en local, jamais sur GitHub)
+design/Barry.step
+design/Barry_fullres.stl
