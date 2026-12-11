@@ -1,0 +1,135 @@
+# CONTEXT.md — Projet BeeWare (drone de suivi de frelons asiatiques)
+
+> Ce fichier est la source de vérité du projet. Toute session (IA ou humain) doit le lire
+> avant de travailler. Ne jamais repartir de zéro : l'historique git + ce fichier suffisent.
+
+## 1. Objectif du projet
+
+Drone autonome qui **suit un marqueur ArUco** (pose 3D connue) :
+- Si le marqueur est **visible** : le drone se maintient à **3 m** du marqueur.
+- Si le marqueur est **absent du champ de vision** : le drone **hover** (altitude fixe, immobile).
+- **Deux modes de vol** :
+  1. **Mode MANUEL** : pilotage direct à la télécommande via la Pixhawk. Drone stabilisé
+     (attitude auto-centrée), gaz gérés manuellement (stick non centré au repos).
+  2. **Mode OFFBOARD** : 100 % autonome, géré par la Raspberry Pi 5 (caméra + calcul + envoi
+     des consignes à la Pixhawk).
+- **Retour vidéo temps réel** sur l'ordinateur du pilote.
+- **PID et variables de comportement facilement accessibles** (fichier de config dédié).
+
+## 2. Matériel
+
+| Élément | Détail |
+|---|---|
+| Drone | Châssis "Barry" (CAO dans `design/`, ignoré par git) |
+| FC | Pixhawk, firmware **PX4**, pilotée aussi depuis **QGroundControl (QGC)** |
+| Ordinateur embarqué | **Raspberry Pi 5 "barrypi"** (login `martin`) — gère caméra + OFFBOARD + vidéo |
+| Lien Pi ↔ Pixhawk | UART **TELEM2** ↔ GPIO : TX→GPIO15(RX), RX→GPIO14(TX), GND commun. `/dev/ttyAMA0` = `/dev/serial0`, **921600 8N1** |
+| Caméra | Pi Camera sur la Pi 5 (modèle exact à confirmer, voir §9) |
+| Moteurs | 2755 KV |
+| ESC | 4-en-1 70 A |
+| Radio | Télécommande avec récepteur sur la Pixhawk (un canal doit être assigné au mode **Offboard** dans QGC) |
+
+## 3. Architecture logicielle (décision de conception)
+
+Tout le code from scratch est en Python pur, **sans ROS 2 pour l'instant** (ROS 2 viendra plus
+tard, l'ancien code est archivé dans `archive/ros2_ws/`).
+
+```
+BeeWare-Project/
+├── CONTEXT.md          <- ce fichier (lire en premier)
+├── vision/             <- tout ce qui touche à la caméra et à l'ArUco
+│   ├── aruco_detector.py   <- classe réutilisable : détection + pose 3D (solvePnP)
+│   └── step1_detect.py     <- test : afficher id + taille du marqueur en pixels
+├── flight/             <- tout ce qui touche au MAVLink / PX4
+│   ├── config.yaml         <- TOUTES les variables de réglage (PID, distances, taux...)
+│   ├── link.py             <- connexion série directe /dev/ttyAMA0 921600 (pymavlink)
+│   ├── offboard_hover.py   <- OFFBOARD : hover à altitude fixe (marqueur absent)
+│   ├── offboard_track.py  <- OFFBOARD : hover + maintien à 3 m du marqueur
+│   └── video_stream.py     <- retour vidéo MJPEG sur le PC (HTTP, navigateur/VLC)
+├── archive/            <- ancien code (ros2_ws, ai) — ne pas modifier, référence seulement
+└── docs/               <- docs diverses
+```
+
+### Environnements et bibliothèques (les plus simples possibles)
+
+- **Pi 5** : environnement conda **`ros2_env`** (déjà créé) qui contient `pymavlink` + `pyserial`.
+  Ajouter : `pip install opencv-python numpy pyyaml` (et `flask` pour le stream vidéo).
+  `picamera2` vient du système (dist-packages), pas de pip.
+- **PC (Windows, VS Code)** : édition du code uniquement, pas d'exécution. Git push → `git pull` sur la Pi.
+- **QGC** : réglage des paramètres PX4 et des modes de vol (manuel / offboard sur un switch RC).
+
+### Paramètres PX4 déjà en place (vérifiés, ne pas y toucher sans le noter ici)
+
+- `MAV_1_CONFIG = TELEM 2`, `SER_TEL2_BAUD = 921600`, `MAV_PROTO_VER = 2`, `UXRCE_DDS_CFG = Disabled`
+- **Ne JAMAIS lancer `mavlink-routerd` à la main** (verrouille `/dev/ttyAMA0`) et ne pas réactiver
+  `micro-xrce-agent.service` (c'est lui qui mangeait les trames et cassait le lien série).
+
+## 4. Fonctionnement détaillé du drone
+
+### Mode MANUEL (télécommande)
+- Mode PX4 conseillé : **Stabilized** (attitude auto-centrée, gaz manuel) — le plus proche de
+  "stabilisé + gaz manuel". Le vrai "position lock + gaz manuel" n'existe pas en mode stock PX4.
+- Le pilote gère les gaz ; roll/pitch reviennent à zéro quand les sticks sont relâchés.
+
+### Mode OFFBOARD (autonome, géré par la Pi)
+- Ordre **obligatoire** PX4 : stream de setpoints à **30 Hz AVANT** le passage en OFFBOARD et
+  l'armement, sinon failsafe.
+- Pipeline : caméra → détection ArUco → estimation distance/pose → loi de commande (PID) →
+  `SET_POSITION_TARGET_LOCAL_NED` à 30 Hz sur `/dev/ttyAMA0`.
+- **Marqueur absent** → setpoint = position courante (hover).
+- **Marqueur visible** → setpoint = point à **3 m** du marqueur (suivi de distance).
+- Watchdog : si les setpoints s'interrompent, PX4 repasse en failsafe tout seul.
+
+### Le marqueur
+- Marqueur ArUco **2 cm de côté**, cible à **3 m**.
+- ⚠️ À 3 m, 2 cm ≈ 11 px sur une caméra 1080p/60° (f≈1660 px) : **limite de détectabilité**.
+  Vérification prévue à l'étape vision : mesurer la taille en pixels réelle et ajuster
+  (dictionnaire 4x4, caméra HQ avec objectif si besoin).
+
+### Retour vidéo
+- Stream **MJPEG over HTTP** depuis la Pi (endpoint type `http://barrypi:8000/video`),
+  lisible dans un navigateur ou VLC sur le PC (même réseau 172.20.10.x).
+
+## 5. PID et réglages accessibles
+
+- **Tous les gains du code Pi** (vision + contrôle) dans `flight/config.yaml` — une seule
+  variable = une ligne, modifiable sans toucher au code.
+- **Les PID internes de PX4** (position/vitesse/attitude du multirotor) se règlent dans QGC
+  (paramètres `MC_PITCHR_P`, `MC_POS_P`, `MPC_*`...) — ce sont eux qui assurent la stabilité
+  "performante" en OFFBOARD, la Pi n'envoie que des setpoints de position.
+
+## 6. Sécurité (règles absolues)
+
+1. **Hélices démontées** pour tous les tests au banc ; drone calé, zone dégagée.
+2. Avant tout test série sur la Pi : `pgrep -a mavlink-routerd; pgrep -a MicroXRCEAgent` → aucun résultat attendu.
+3. Erreur pyserial « device reports readiness to read but returned no data » = un autre processus lit le port.
+4. Setpoints OFFBOARD toujours à ≥ 20 Hz, envoyés avant l'armement.
+5. Un switch RC doit permettre de **revenir en manuel instantanément**.
+
+## 7. Feuille de route (étapes, dans l'ordre)
+
+1. ✅ Lien série Pi↔Pixhawk réparé et vérifié (HEARTBEAT reçu, ~1666 msg/5 s)
+2. ⬜ Vision : `vision/step1_detect.py` — caméra + détection ArUco + taille en pixels
+3. ⬜ Vision : distance estimée du marqueur (solvePnP ou taille apparente)
+4. ⬜ Flight : `flight/link.py` — wrapper connexion propre (heartbeat GCS + réception)
+5. ⬜ Flight : `flight/offboard_hover.py` — OFFBOARD + hover altitude fixe (sans caméra)
+6. ⬜ Flight : `flight/config.yaml` — toutes les variables de réglage centralisées
+7. ⬜ Flight : `flight/video_stream.py` — retour vidéo MJPEG sur le PC
+8. ⬜ Vision+Flight : `flight/offboard_track.py` — suivi à 3 m du marqueur 2 cm
+9. ⬜ Intégration finale + tests en vol (hélices d'abord démontées, puis essai court)
+10. ⬜ (Plus tard) branchement ROS 2 — l'ancien code est dans `archive/ros2_ws/`
+
+## 8. Commandes de survie (Pi)
+
+```bash
+cd ~/BeeWare-Project && git pull          # récupérer le code du PC
+pgrep -a mavlink-routerd                  # doit être vide avant un test série
+python3 flight/link.py                    # test rapide du lien MAVLink
+```
+
+## 9. Questions ouvertes (à compléter au fur et à mesure)
+
+- Modèle exact de la caméra Pi (v3 / HQ + objectif ?) et focale
+- Batterie (nombre de cellules S) et autonomie visée
+- Canal RC assigné au mode Offboard dans QGC (à vérifier)
+- Plage d'altitude de hover souhaitée (ex: 1,5 m au-dessus du sol)
