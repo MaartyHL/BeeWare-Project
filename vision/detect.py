@@ -8,7 +8,7 @@ import numpy as np
 ON_PI = platform.machine() == "aarch64"
 
 F_PX = 700 #focale effective calibrée (ojectif 3mm, mesures réelles Pi)
-MARKER_M = 0.03 #taille réelle du marqueur imprimé
+MARKER_M = 0.11 #taille réelle du marqueur imprimé
 
 if ON_PI:
     from picamera2 import Picamera2

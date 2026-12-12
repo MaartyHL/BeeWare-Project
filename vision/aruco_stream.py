@@ -13,7 +13,7 @@ from picamera2 import Picamera2
 # --- calibration (mesures réelles Pi, objectif 3 mm, marqueur 3 cm) ---
 W, H = 1440, 1080            # résolution de détection (pleine res caméra)
 F_PX = 700                   # focale effective en pixels
-MARKER_M = 0.03              # taille réelle du marqueur (m)
+MARKER_M = 0.11              # taille réelle du marqueur (m)
 ARUCO_DICT = cv2.aruco.DICT_4X4_250
 STREAM_W, STREAM_H = 640, 480   # résolution du stream vidéo
 JPEG_Q = 60
