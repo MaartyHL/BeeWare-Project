@@ -138,11 +138,17 @@ BeeWare-Project/
    - À faire : connexion `/dev/ttyAMA0` 921600 (env conda `ros2_env`), `heartbeat_send(6,8,0,0,4,3)`,
      boucle `recv_match` qui affiche le HEARTBEAT de la Pixhawk (custom_mode + armé).
    - Avant chaque test série : `pgrep -a mavlink-routerd; pgrep -a MicroXRCEAgent` → rien.
-5. ⬜ Flight : `flight/offboard_hover.py` — OFFBOARD + hover altitude fixe (sans caméra)
+5. ✅ Flight : `flight/offboard_hover.py` — hover OFFBOARD infini, cible figée à chaque entrée (ré-entrées), attente sans timeout
 6. ⬜ Flight : `flight/config.yaml` — toutes les variables de réglage centralisées
-7. ✅ Vision : `vision/aruco_stream.py` — **tout-en-un** : détection pleine résolution +
-   distance dans le terminal + stream annoté (contour ArUco) sur `http://172.20.10.6:8000/`
-   (remplace `video_stream.py` pour le dev ; garder `detect.py` comme test unitaire)
+7. ✅ Vision : `vision/aruco_stream.py` — détection pleine résolution + distance + stream annoté
+   (contour vert) sur `http://172.20.10.6:8000/`. Marqueur actuel : **4x4, 11 cm**.
+8. ⬜ **Pose 3D du marqueur (solvePnP)** dans `aruco_stream.py` : matrice caméra K (f=700, centre
+   W/2,H/2), tvec/rvec → distance + position 3D du marqueur dans le repère caméra. **EN COURS**
+9. ⬜ **VISION_POSITION_ESTIMATE → PX4 (remplace le GPS en intérieur)** : convertir la pose
+   caméra → repère drone NED (origine = marqueur), envoyer à 30 Hz → PX4 a une position valide
+   → OFFBOARD accepté indoor (params EKF2_EV_* : vision comme source externe).
+10. ⬜ `flight/main.py` + service systemd `beeware-flight.service` : regroupe tout au boot
+    (MAVLink + vision + stream + logs + offboard hover/suivi 2 m)
 8. ⬜ Vision+Flight : `flight/offboard_track.py` — suivi à 3 m du marqueur 2 cm
 9. ⬜ Intégration finale + tests en vol (hélices d'abord démontées, puis essai court)
 10. ⬜ **ROS 2 (objectif pédagogique)** : reprendre la logique qui marche (vision + offboard)
@@ -173,6 +179,9 @@ pgrep -a MicroXRCEAgent                         # idem
 - ✅ **Alimentation** : batterie non définie — le drone est sur **alimentation stabilisée de labo** pour tous les tests.
 - ✅ **Mode Offboard** : assigné au **canal RC 4** dans QGC.
 - ✅ **Réseau** : Pi et PC sur le même réseau (172.20.10.x) → retour vidéo HTTP OK.
+- 📝 **Logs** : à terme, les logs de vol (`logs/`) doivent contenir les logs de **tous** les
+  codes Python (caméra, détection ArUco, distance, setpoints envoyés...), pas seulement les
+  messages MAVLink bruts → le logger de `main.py` écrira une section par module.
 - ✅ **Marqueur** : ArUco **4x4, 3 cm**, cible **2 m** (fallback 5 cm) — voir tableau optique §4. Test à ~1 m tant que l'objectif 3 mm est monté.
 - ⬜ **Altitude de hover cible** (ex: 1,5 m) : à définir quand on écrira `config.yaml`.
 - ⬜ **Objectif C-mount 12 mm** : nécessaire pour tenir 2 m avec 3 cm — à acheter ou pas.
