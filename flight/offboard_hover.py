@@ -57,13 +57,14 @@ t0 = time.time()
 offboard = False
 while time.time() - t0 < 120 and not offboard:   # timeout 2 min
     m = conn.recv_match(blocking=True, timeout=1)
-    if m is not None and m.get_type() == 'HEARTBEAT' and m.custom_mode == OFFBOARD:
-        pos = wait_msg('LOCAL_POSITION_NED', timeout=2)   # position lue UNE SEULE FOIS ici
-        if pos is not None:
-            cible = [pos.x, pos.y, pos.z]                # FIGE la cible
-            offboard = True
+    if m is None:
+        continue
+    if m.get_type() == 'LOCAL_POSITION_NED':
+        cible = [m.x, m.y, m.z]                   # manuel : cible = position courante (fraîche)
+    elif m.get_type() == 'HEARTBEAT' and m.custom_mode == OFFBOARD:
+        offboard = True                           # FIGE la cible à cet instant
 if not offboard:
-    stop.set(); raise SystemExit('OFFBOARD jamais passé ou pas de position (timeout 2 min)')
+    stop.set(); raise SystemExit('OFFBOARD jamais passé (timeout 2 min)')
 
 # BOUCLE PRINCIPALE : on enchaîne les phases OFFBOARD.
 #  - en manuel : on rafraîchit la cible en continu
@@ -76,14 +77,11 @@ try:
         m = conn.recv_match(blocking=True, timeout=1)
         if m is None:
             continue
-        if m.get_type() == 'HEARTBEAT':
+        if not in_offboard and m.get_type() == 'LOCAL_POSITION_NED':
+            cible = [m.x, m.y, m.z]               # manuel : la cible suit la position en continu
+        elif m.get_type() == 'HEARTBEAT':
             if m.custom_mode == OFFBOARD and not in_offboard:
-                # Passage en OFFBOARD : on lit la position UNE SEULE FOIS, maintenant
-                pos = wait_msg('LOCAL_POSITION_NED', timeout=2)
-                if pos is None:
-                    continue
-                cible = [pos.x, pos.y, pos.z]      # FIGE la cible pour toute la phase OFFBOARD
-                in_offboard = True
+                in_offboard = True               # FIGE la cible (fraîche) pour toute la phase OFFBOARD
                 print(f'✓ OFFBOARD — hover figé sur x={cible[0]:.2f} y={cible[1]:.2f} z={cible[2]:.2f}')
             elif m.custom_mode != OFFBOARD and in_offboard:
                 in_offboard = False               # retour manuel : on attend le prochain OFFBOARD
