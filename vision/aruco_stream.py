@@ -27,6 +27,16 @@ picam2.start()
 
 detector = cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(ARUCO_DICT))
 
+# matrice caméra intrinsèque (calibration : f=700 px, centre = W/2,H/2, distorsion négligée)
+K = np.array([[F_PX, 0, W / 2],
+              [0, F_PX, H / 2],
+              [0, 0, 1]], dtype=np.float64)
+# coins 3D du marqueur dans son propre repère (plan z=0), ordre = coins détectés
+OBJ = np.array([[-MARKER_M / 2,  MARKER_M / 2, 0],
+                [ MARKER_M / 2,  MARKER_M / 2, 0],
+                [ MARKER_M / 2, -MARKER_M / 2, 0],
+                [-MARKER_M / 2, -MARKER_M / 2, 0]], dtype=np.float64)
+
 lock = threading.Lock()
 frame_jpeg = None
 
@@ -41,10 +51,15 @@ def producer():
         vis = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)          # copie couleur pour l'affichage
         if ids is not None:
             largeur_px = np.linalg.norm(corners[0][0][0] - corners[0][0][1])
-            distance_m = F_PX * MARKER_M / largeur_px
+            distance_px = F_PX * MARKER_M / largeur_px    # distance par taille apparente
+            # pose 3D : position (tvec) et rotation (rvec) du marqueur dans le repère caméra
+            ok, rvec, tvec = cv2.solvePnP(OBJ, corners[0][0], K, np.zeros(5))
+            distance_pnp = float(tvec[2])                 # z caméra = distance avant
             cv2.aruco.drawDetectedMarkers(vis, corners, ids, borderColor=(0, 255, 0))  # contour VERT
             if n % 10 == 0:
-                print(f"ArUco id={ids[0][0]}  largeur={largeur_px:.1f}px  distance={distance_m:.2f} m", flush=True)
+                print(f"ArUco id={ids[0][0]}  largeur={largeur_px:.1f}px  "
+                      f"dist_px={distance_px:.2f}m  dist_pnp={distance_pnp:.2f}m  "
+                      f"tvec=({tvec[0]:.2f},{tvec[1]:.2f},{tvec[2]:.2f})", flush=True)
 
         small = cv2.resize(vis, (STREAM_W, STREAM_H))           # stream allégé
         ok, jpg = cv2.imencode('.jpg', small, [cv2.IMWRITE_JPEG_QUALITY, JPEG_Q])
