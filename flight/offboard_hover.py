@@ -61,16 +61,28 @@ while time.time() - t0 < 120 and not offboard:   # timeout 2 min
         offboard = True                           # FIGE la cible à cet instant
 if not offboard:
     stop.set(); raise SystemExit('OFFBOARD jamais passé ou pas de position (timeout 2 min)')
-print(f'✓ OFFBOARD actif — hover figé sur x={cible[0]:.2f} y={cible[1]:.2f} z={cible[2]:.2f} (rebascule en manuel pour sortir)')
 
-# hover infini : on surveille juste que le mode reste OFFBOARD
+# BOUCLE PRINCIPALE : on enchaîne les phases OFFBOARD.
+#  - en manuel : on rafraîchit la cible en continu
+#  - à chaque passage en OFFBOARD : on fige la cible et on hover
+#  - au retour en manuel : on repart attendre le prochain OFFBOARD (nouvelle cible)
+print('Boucle active : chaque passage en OFFBOARD fige une nouvelle cible. Ctrl+C pour quitter.')
 try:
+    in_offboard = True   # on vient d'entrer
     while True:
         m = conn.recv_match(blocking=True, timeout=1)
-        if m is not None and m.get_type() == 'HEARTBEAT' and m.custom_mode != OFFBOARD:
-            print('→ retour en mode manuel détecté → fin du script (le pilote a repris la main)')
-            break
-        time.sleep(0.2)
+        if m is None:
+            continue
+        if m.get_type() == 'LOCAL_POSITION_NED' and not in_offboard:
+            cible = [m.x, m.y, m.z]               # manuel : cible = position courante
+        elif m.get_type() == 'HEARTBEAT':
+            if m.custom_mode == OFFBOARD and not in_offboard:
+                in_offboard = True               # FIGE la cible à cet instant
+                print(f'✓ OFFBOARD — hover figé sur x={cible[0]:.2f} y={cible[1]:.2f} z={cible[2]:.2f}')
+            elif m.custom_mode != OFFBOARD and in_offboard:
+                in_offboard = False               # retour manuel : on attend le prochain OFFBOARD
+                print('→ mode manuel : en attente du prochain OFFBOARD (nouvelle cible au prochain passage)')
+        time.sleep(0.1)
 except KeyboardInterrupt:
     print('→ Ctrl+C → fin du script')
 finally:
