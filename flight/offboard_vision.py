@@ -14,6 +14,8 @@ from aruco import ArucoPose
 import numpy as np
 from pymavlink import mavutil
 from picamera2 import Picamera2
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import cv2
 
 PORT = '/dev/ttyAMA0'
 BAUD = 921600
@@ -34,6 +36,37 @@ cfg = picam2.create_video_configuration(main={"size": (W, H), "format": "YUV420"
 picam2.configure(cfg)
 picam2.start()
 aruco = ArucoPose(W, H)
+
+# --- stream vidéo annoté sur http://172.20.10.6:8000/ ---
+lock = threading.Lock()
+frame_jpeg = None
+PAGE = b"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>BeeWare</title>
+<style>body{margin:0;background:#111}img{width:100vw;height:100vh;object-fit:contain}</style>
+</head><body><img id="f" src="/frame.jpg">
+<script>setInterval(()=>{document.getElementById('f').src='/frame.jpg?t='+Date.now()},80)</script>
+</body></html>"""
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.startswith('/frame.jpg'):
+            with lock:
+                data = frame_jpeg
+            if data:
+                self.send_response(200)
+                self.send_header('Content-Type', 'image/jpeg')
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                self.wfile.write(data)
+        else:
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html')
+            self.end_headers()
+            self.wfile.write(PAGE)
+    def log_message(self, *a):
+        pass
+
+threading.Thread(target=lambda: ThreadingHTTPServer(('0.0.0.0', 8000), Handler).serve_forever(), daemon=True).start()
+print('Stream sur http://172.20.10.6:8000/', flush=True)
 
 # cible de hover : position courante (lue au démarrage, re-figée à chaque OFFBOARD)
 cible = None
@@ -79,7 +112,14 @@ try:
         # --- vision : position ArUco -> PX4 ---
         buf = picam2.capture_array()
         gray = buf[:H]
+        vis = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+        aruco.draw(vis, gray)
         res = aruco.detect(gray)
+        # stream : image annotée (contour vert) redimensionnée + JPEG
+        small = cv2.resize(vis, (640, 480))
+        ok, jpg = cv2.imencode('.jpg', small, [cv2.IMWRITE_JPEG_QUALITY, 60])
+        with lock:
+            frame_jpeg = jpg.tobytes()
         if res is not None:
             id_, tvec, rvec = res
             pos_ned = (-float(tvec[2]), -float(tvec[0]), -float(tvec[1]))
