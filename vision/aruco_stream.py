@@ -54,12 +54,13 @@ def producer():
             distance_px = F_PX * MARKER_M / largeur_px    # distance par taille apparente
             # pose 3D : position (tvec) et rotation (rvec) du marqueur dans le repère caméra
             ok, rvec, tvec = cv2.solvePnP(OBJ, corners[0][0], K, np.zeros(5))
-            distance_pnp = float(tvec[2])                 # z caméra = distance avant
+            t = tvec.flatten()                             # vecteur 3D propre
+            distance_pnp = float(t[2])                    # z caméra = distance avant
             cv2.aruco.drawDetectedMarkers(vis, corners, ids, borderColor=(0, 255, 0))  # contour VERT
             if n % 10 == 0:
                 print(f"ArUco id={ids[0][0]}  largeur={largeur_px:.1f}px  "
                       f"dist_px={distance_px:.2f}m  dist_pnp={distance_pnp:.2f}m  "
-                      f"tvec=({tvec[0]:.2f},{tvec[1]:.2f},{tvec[2]:.2f})", flush=True)
+                      f"tvec=({t[0]:.2f},{t[1]:.2f},{t[2]:.2f})", flush=True)
 
         small = cv2.resize(vis, (STREAM_W, STREAM_H))           # stream allégé
         ok, jpg = cv2.imencode('.jpg', small, [cv2.IMWRITE_JPEG_QUALITY, JPEG_Q])
