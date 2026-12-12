@@ -129,7 +129,12 @@ BeeWare-Project/
 1. ✅ Lien série Pi↔Pixhawk réparé et vérifié (HEARTBEAT reçu, ~1666 msg/5 s)
 2. ✅ Vision : `vision/detect.py` — caméra + détection ArUco 4x4 + taille en pixels (PC webcam OK, Pi OK)
 3. ✅ Vision : distance estimée par taille apparente `d = f × taille / px` — **validé sur Pi** : 1 m → 1.0, 50 cm → 0.5 (f=700 px, marqueur 3 cm)
-4. ⬜ Flight : `flight/link.py` — wrapper connexion propre (heartbeat GCS + réception) — **EN COURS**
+4. ✅ Flight : `flight/link.py` — connexion directe + heartbeat onboard (sysid=1 OK)
+   - `flight/offboard_hover.py` — hover OFFBOARD infini, cible figée à chaque entrée OFFBOARD,
+     ré-entrées multiples, attente sans timeout (pilote décolle d'abord en manuel)
+   - `flight/logger.py` — **log MAVLink** : démarre à l'armement, stop au désarmement,
+     fichiers dans `logs/`, garde les 5 derniers. ⚠ port série exclusif : ne pas lancer en même
+     temps que offboard_hover.py (le log y sera intégré plus tard)
    - À faire : connexion `/dev/ttyAMA0` 921600 (env conda `ros2_env`), `heartbeat_send(6,8,0,0,4,3)`,
      boucle `recv_match` qui affiche le HEARTBEAT de la Pixhawk (custom_mode + armé).
    - Avant chaque test série : `pgrep -a mavlink-routerd; pgrep -a MicroXRCEAgent` → rien.
