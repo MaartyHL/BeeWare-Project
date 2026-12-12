@@ -24,9 +24,13 @@ def wait_msg(type_, timeout=10):
             return m
     return None
 
-# Cible de hover INCONNUE au départ : on la met à jour en continu avec la position
-# courante (tant qu'on est en manuel) et on la FIGE à l'instant du passage en OFFBOARD.
-cible = None
+# Position initiale lue UNE FOIS au démarrage : sert UNIQUEMENT à alimenter le stream
+# de setpoints dès le départ (PX4 exige des setpoints AVANT le passage en OFFBOARD).
+# La vraie cible de hover sera re-figée à chaque passage en OFFBOARD (voir boucle principale).
+pos = wait_msg('LOCAL_POSITION_NED')
+if pos is None:
+    raise SystemExit('ERREUR: pas de LOCAL_POSITION_NED — lien vivant ?')
+cible = [pos.x, pos.y, pos.z]
 
 # stream de setpoints 30 Hz — DOIT tourner AVANT que le pilote bascule en OFFBOARD
 stop = threading.Event()
