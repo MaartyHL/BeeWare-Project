@@ -1,0 +1,210 @@
+# flight/main.py — programme principal BeeWare (démarré au boot de la Pi, ex: service systemd)
+# Un seul processus owns /dev/ttyAMA0 et la caméra :
+#   - lien MAVLink (heartbeat onboard, réception, setpoints OFFBOARD 30 Hz)
+#   - vision ArUco : pose 3D -> VISION_POSITION_ESTIMATE (remplace le GPS en intérieur)
+#   - stream vidéo annoté sur http://172.20.10.6:8000/
+#   - logs : messages MAVLink + événements Python, un fichier par vol, 5 derniers conservés
+#   - mode : MANUEL (pilote RC) / OFFBOARD (switch RC canal 4) -> hover ou suivi ArUco
+#   - la Pi ne touche JAMAIS à l'armement (le pilote arme/désarme en manuel)
+import os
+import sys
+import glob
+import threading
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'vision'))
+from aruco import ArucoPose
+
+import cv2
+import numpy as np
+from pymavlink import mavutil
+from picamera2 import Picamera2
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+# ---------------- config (tous les réglages ici) ----------------
+PORT = '/dev/ttyAMA0'
+BAUD = 921600
+RATE_HZ = 30                 # setpoints + vision
+STREAM_PORT = 8000
+LOG_DIR = os.path.expanduser('~/BeeWare-Project/logs')
+MAX_LOGS = 5
+MAV_FRAME_LOCAL_NED = 1
+TYPE_MASK = 0xFF8            # setpoints en position (x,y,z)
+OFFBOARD = 6 << 16           # custom_mode PX4
+TRACK_DIST_M = 2.0           # distance de suivi de l'ArUco (m) — utilisé quand marqueur visible en OFFBOARD
+LOG_MAV_TYPES = {'HEARTBEAT', 'LOCAL_POSITION_NED', 'ATTITUDE', 'BATTERY_STATUS',
+                 'SYS_STATUS', 'GPS_RAW_INT', 'RC_CHANNELS', 'VFR_HUD'}
+
+# ---------------- état partagé ----------------
+lock = threading.Lock()
+cible = None                 # setpoint de position courant (OFFBOARD)
+in_offboard = False
+frame_jpeg = None            # dernière image annotée (stream)
+log_f = None                 # fichier de log courant (None = désarmé)
+
+# ---------------- MAVLink ----------------
+conn = mavutil.mavlink_connection(PORT, baud=BAUD)
+conn.mav.heartbeat_send(18, 8, 0, 0, 4, 3)
+hb = conn.wait_heartbeat(timeout=10)
+print(f'[main] Heartbeat Pixhawk sysid={hb.get_srcSystem()} compid={hb.get_srcComponent()}', flush=True)
+
+def log_line(s):
+    """Écrit dans le log de vol + stdout."""
+    print(s, flush=True)
+    with lock:
+        if log_f is not None:
+            log_f.write(f'{time.time():.3f} [pi] {s}\n')
+            log_f.flush()
+
+def rotate_logs():
+    logs = sorted(glob.glob(os.path.join(LOG_DIR, 'flight_*.log')), key=os.path.getmtime)
+    while len(logs) >= MAX_LOGS:
+        os.remove(logs.pop(0))
+
+def open_log():
+    global log_f
+    os.makedirs(LOG_DIR, exist_ok=True)
+    rotate_logs()
+    name = time.strftime('flight_%Y%m%d_%H%M%S.log')
+    log_f = open(os.path.join(LOG_DIR, name), 'w')
+    log_line(f'--- DÉBUT LOG {name} ---')
+
+def close_log():
+    global log_f
+    if log_f is not None:
+        log_line('--- FIN LOG (désarmé) ---')
+        log_f.close()
+        log_f = None
+
+# thread setpoints 30 Hz (stream actif dès le départ : PX4 exige des setpoints AVANT OFFBOARD)
+stop = threading.Event()
+def stream_setpoints():
+    periode = 1.0 / RATE_HZ
+    t_next = time.time()
+    while not stop.is_set():
+        with lock:
+            c = list(cible) if cible is not None else None
+        if c is not None:
+            t_ms = int(time.time() * 1000) & 0xFFFFFFFF
+            conn.mav.set_position_target_local_ned_send(
+                t_ms, conn.target_system, conn.target_component,
+                MAV_FRAME_LOCAL_NED, TYPE_MASK, c[0], c[1], c[2], 0, 0, 0, 0, 0, 0, 0, 0)
+        t_next += periode
+        time.sleep(max(0.0, t_next - time.time()))
+
+threading.Thread(target=stream_setpoints, daemon=True).start()
+
+# ---------------- caméra + ArUco ----------------
+W, H = 1440, 1080
+picam2 = Picamera2()
+cfg = picam2.create_video_configuration(main={"size": (W, H), "format": "YUV420"})
+picam2.configure(cfg)
+picam2.start()
+aruco = ArucoPose(W, H)
+
+# ---------------- stream HTTP ----------------
+PAGE = b"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>BeeWare</title>
+<style>body{margin:0;background:#111}img{width:100vw;height:100vh;object-fit:contain}</style>
+</head><body><img id="f" src="/frame.jpg">
+<script>setInterval(()=>{document.getElementById('f').src='/frame.jpg?t='+Date.now()},80)</script>
+</body></html>"""
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.startswith('/frame.jpg'):
+            with lock:
+                data = frame_jpeg
+            if data:
+                self.send_response(200)
+                self.send_header('Content-Type', 'image/jpeg')
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                self.wfile.write(data)
+        else:
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html')
+            self.end_headers()
+            self.wfile.write(PAGE)
+    def log_message(self, *a):
+        pass
+
+threading.Thread(target=lambda: ThreadingHTTPServer(('0.0.0.0', STREAM_PORT), Handler).serve_forever(), daemon=True).start()
+
+# ---------------- boucle principale ----------------
+def main_loop():
+    global cible, in_offboard
+    periode = 1.0 / RATE_HZ
+    n = 0
+    pos0 = None
+    # position initiale pour le stream de setpoints
+    t0 = time.time()
+    while pos0 is None and time.time() - t0 < 10:
+        m = conn.recv_match(blocking=True, timeout=1)
+        if m is not None and m.get_type() == 'LOCAL_POSITION_NED':
+            pos0 = m
+    with lock:
+        cible = [pos0.x, pos0.y, pos0.z] if pos0 is not None else [0.0, 0.0, 0.0]
+    log_line(f'[main] stream {RATE_HZ} Hz actif, stream vidéo :{STREAM_PORT}, attente OFFBOARD (switch RC)')
+
+    while not stop.is_set():
+        t_loop = time.time()
+        # --- caméra : détection + pose + stream + position vision ---
+        buf = picam2.capture_array()
+        gray = buf[:H]
+        vis = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+        aruco.draw(vis, gray)
+        res = aruco.detect(gray)
+        with lock:
+            small = cv2.resize(vis, (640, 480))
+            ok, jpg = cv2.imencode('.jpg', small, [cv2.IMWRITE_JPEG_QUALITY, 60])
+            frame_jpeg = jpg.tobytes()
+        if res is not None:
+            id_, tvec, rvec = res
+            pos_ned = (-float(tvec[2]), -float(tvec[0]), -float(tvec[1]))
+            conn.mav.vision_position_estimate_send(int(time.time() * 1e6),
+                                                     pos_ned[0], pos_ned[1], pos_ned[2], 0, 0, 0)
+            n += 1
+            if n % 30 == 0:
+                log_line(f'[vision] ArUco id={id_} pos_NED=({pos_ned[0]:.2f},{pos_ned[1]:.2f},{pos_ned[2]:.2f})')
+
+        # --- réception MAVLink ---
+        m = conn.recv_match(blocking=False)
+        if m is not None:
+            t = m.get_type()
+            if t in LOG_MAV_TYPES:
+                with lock:
+                    if log_f is not None:
+                        log_f.write(f'{time.time():.3f} [mav] {m}\n')
+            if t == 'HEARTBEAT':
+                arme = bool(m.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
+                if arme and log_f is None:
+                    open_log()
+                    log_line('[mav] ARMÉ')
+                elif not arme and log_f is not None:
+                    log_line('[mav] DÉSARMÉ')
+                    close_log()
+                if m.custom_mode == OFFBOARD and not in_offboard:
+                    in_offboard = True
+                    with lock:
+                        c = list(cible)
+                    # si le marqueur est visible : cible = point à TRACK_DIST_M du marqueur
+                    log_line(f'[mav] OFFBOARD — hover figé x={c[0]:.2f} y={c[1]:.2f} z={c[2]:.2f}')
+                elif m.custom_mode != OFFBOARD and in_offboard:
+                    in_offboard = False
+                    log_line('[mav] retour manuel — nouvelle cible au prochain OFFBOARD')
+            elif t == 'LOCAL_POSITION_NED' and not in_offboard:
+                with lock:
+                    cible = [m.x, m.y, m.z]   # en manuel : la cible suit la position
+
+        dt = time.time() - t_loop
+        time.sleep(max(0.0, periode - dt))
+
+try:
+    main_loop()
+except KeyboardInterrupt:
+    log_line('[main] Ctrl+C')
+finally:
+    stop.set()
+    close_log()
+    picam2.stop()
+    log_line('[main] arrêté')

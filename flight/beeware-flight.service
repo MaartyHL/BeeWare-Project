@@ -1,0 +1,20 @@
+# Exemple de service systemd pour lancer main.py au boot de la Pi.
+# Installation (sur la Pi, une seule fois) :
+#   sudo cp flight/beeware-flight.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now beeware-flight.service
+# Le service tourne avec le Python système (/usr/bin/python3 : picamera2 + pymavlink système).
+[Unit]
+Description=BeeWare flight main (MAVLink + vision + stream + logs)
+After=network.target
+
+[Service]
+Type=simple
+User=martin
+WorkingDirectory=/home/martin/BeeWare-Project
+ExecStart=/usr/bin/python3 /home/martin/BeeWare-Project/flight/main.py
+Restart=on-failure
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
