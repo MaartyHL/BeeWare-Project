@@ -62,9 +62,8 @@ print(f'Stream {RATE_HZ} Hz actif. Bascule le switch RC en OFFBOARD quand tu veu
 # attente du passage en OFFBOARD (fait par le pilote via le switch RC)
 # tant qu'on est en manuel, on rafraîchit la cible ; au moment du OFFBOARD, on la fige
 print('En attente du passage en OFFBOARD (switch RC)...')
-t0 = time.time()
 offboard = False
-while time.time() - t0 < 120 and not offboard:   # timeout 2 min
+while not offboard:   # attente infinie : le pilote décolle d'abord en manuel, pas de timeout
     m = conn.recv_match(blocking=True, timeout=1)
     if m is None:
         continue
@@ -72,8 +71,6 @@ while time.time() - t0 < 120 and not offboard:   # timeout 2 min
         cible = [m.x, m.y, m.z]                   # manuel : cible = position courante (fraîche)
     elif m.get_type() == 'HEARTBEAT' and m.custom_mode == OFFBOARD:
         offboard = True                           # FIGE la cible à cet instant
-if not offboard:
-    stop.set(); raise SystemExit('OFFBOARD jamais passé (timeout 2 min)')
 
 # BOUCLE PRINCIPALE : on enchaîne les phases OFFBOARD.
 #  - en manuel : on rafraîchit la cible en continu
