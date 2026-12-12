@@ -24,12 +24,9 @@ def wait_msg(type_, timeout=10):
             return m
     return None
 
-# position actuelle = cible de hover (lue UNE FOIS au démarrage)
-pos = wait_msg('LOCAL_POSITION_NED')
-if pos is None:
-    raise SystemExit('ERREUR: pas de LOCAL_POSITION_NED — lien vivant ?')
-cible = [pos.x, pos.y, pos.z]
-print(f'Cible de hover (NED): x={pos.x:.2f} y={pos.y:.2f} z={pos.z:.2f}')
+# Cible de hover INCONNUE au départ : on la met à jour en continu avec la position
+# courante (tant qu'on est en manuel) et on la FIGE à l'instant du passage en OFFBOARD.
+cible = None
 
 # stream de setpoints 30 Hz — DOIT tourner AVANT que le pilote bascule en OFFBOARD
 stop = threading.Event()
@@ -37,11 +34,12 @@ def stream():
     periode = 1.0 / RATE_HZ
     t_next = time.time()
     while not stop.is_set():
-        t_ms = int(time.time() * 1000) & 0xFFFFFFFF
-        conn.mav.set_position_target_local_ned_send(
-            t_ms, conn.target_system, conn.target_component,
-            MAV_FRAME_LOCAL_NED, TYPE_MASK,
-            cible[0], cible[1], cible[2], 0, 0, 0, 0, 0, 0, 0, 0)
+        if cible is not None:   # dès qu'une cible existe, on l'envoie
+            t_ms = int(time.time() * 1000) & 0xFFFFFFFF
+            conn.mav.set_position_target_local_ned_send(
+                t_ms, conn.target_system, conn.target_component,
+                MAV_FRAME_LOCAL_NED, TYPE_MASK,
+                cible[0], cible[1], cible[2], 0, 0, 0, 0, 0, 0, 0, 0)
         t_next += periode
         time.sleep(max(0.0, t_next - time.time()))
 
@@ -49,15 +47,21 @@ threading.Thread(target=stream, daemon=True).start()
 print(f'Stream {RATE_HZ} Hz actif. Bascule le switch RC en OFFBOARD quand tu veux.')
 
 # attente du passage en OFFBOARD (fait par le pilote via le switch RC)
+# tant qu'on est en manuel, on rafraîchit la cible ; au moment du OFFBOARD, on la fige
 print('En attente du passage en OFFBOARD (switch RC)...')
 t0 = time.time()
-while time.time() - t0 < 120:   # timeout 2 min
+offboard = False
+while time.time() - t0 < 120 and not offboard:   # timeout 2 min
     m = conn.recv_match(blocking=True, timeout=1)
-    if m is not None and m.get_type() == 'HEARTBEAT' and m.custom_mode == OFFBOARD:
-        print('✓ OFFBOARD actif — hover infini (rebascule le switch en manuel pour sortir)')
-        break
-else:
-    stop.set(); raise SystemExit('OFFBOARD jamais passé (timeout 2 min)')
+    if m is None:
+        continue
+    if m.get_type() == 'LOCAL_POSITION_NED':
+        cible = [m.x, m.y, m.z]                   # position courante = futur hover
+    elif m.get_type() == 'HEARTBEAT' and m.custom_mode == OFFBOARD and cible is not None:
+        offboard = True                           # FIGE la cible à cet instant
+if not offboard:
+    stop.set(); raise SystemExit('OFFBOARD jamais passé ou pas de position (timeout 2 min)')
+print(f'✓ OFFBOARD actif — hover figé sur x={cible[0]:.2f} y={cible[1]:.2f} z={cible[2]:.2f} (rebascule en manuel pour sortir)')
 
 # hover infini : on surveille juste que le mode reste OFFBOARD
 try:
