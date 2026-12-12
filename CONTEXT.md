@@ -147,8 +147,9 @@ BeeWare-Project/
 9. ⬜ **VISION_POSITION_ESTIMATE → PX4 (remplace le GPS en intérieur)** : convertir la pose
    caméra → repère drone NED (origine = marqueur), envoyer à 30 Hz → PX4 a une position valide
    → OFFBOARD accepté indoor (params EKF2_EV_* : vision comme source externe).
-10. ⬜ `flight/main.py` + service systemd `beeware-flight.service` : regroupe tout au boot
-    (MAVLink + vision + stream + logs + offboard hover/suivi 2 m)
+10. ✅ `flight/main.py` — **programme unique** (MAVLink + vision ArUco + stream :8000 + logs + OFFBOARD),
+    lancé au boot via `flight/beeware-flight.service` (à installer sur la Pi avec systemctl).
+    Anciens codes de dev déplacés dans `archive/old_dev/`. `flight/offboard_vision.py` gardé comme référence testée.
 8. ⬜ Vision+Flight : `flight/offboard_track.py` — suivi à 3 m du marqueur 2 cm
 9. ⬜ Intégration finale + tests en vol (hélices d'abord démontées, puis essai court)
 10. ⬜ **ROS 2 (objectif pédagogique)** : reprendre la logique qui marche (vision + offboard)
