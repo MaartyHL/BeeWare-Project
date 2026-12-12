@@ -16,6 +16,11 @@ OFFBOARD = 6 << 16
 conn = mavutil.mavlink_connection(PORT, baud=BAUD)
 conn.mav.heartbeat_send(18, 8, 0, 0, 4, 3)
 
+# OBLIGATOIRE : attendre le 1er heartbeat de la Pixhawk → renseigne conn.target_system
+# et conn.target_component (sinon ils valent 0 et PX4 ignore nos setpoints !)
+hb = conn.wait_heartbeat(timeout=10)
+print(f'Heartbeat Pixhawk reçu: sysid={hb.get_srcSystem()} compid={hb.get_srcComponent()}')
+
 def wait_msg(type_, timeout=10):
     t0 = time.time()
     while time.time() - t0 < timeout:
@@ -34,6 +39,7 @@ cible = [pos.x, pos.y, pos.z]
 
 # stream de setpoints 30 Hz — DOIT tourner AVANT que le pilote bascule en OFFBOARD
 stop = threading.Event()
+envoyes = [0]   # compteur de setpoints envoyés (debug)
 def stream():
     periode = 1.0 / RATE_HZ
     t_next = time.time()
@@ -44,6 +50,9 @@ def stream():
                 t_ms, conn.target_system, conn.target_component,
                 MAV_FRAME_LOCAL_NED, TYPE_MASK,
                 cible[0], cible[1], cible[2], 0, 0, 0, 0, 0, 0, 0, 0)
+            envoyes[0] += 1
+            if envoyes[0] % 60 == 0:   # toutes les 2 s à 30 Hz
+                print(f'  ... {envoyes[0]} setpoints envoyés (cible x={cible[0]:.2f} y={cible[1]:.2f} z={cible[2]:.2f})', flush=True)
         t_next += periode
         time.sleep(max(0.0, t_next - time.time()))
 
