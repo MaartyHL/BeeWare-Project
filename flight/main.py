@@ -44,6 +44,9 @@ log_f = None                 # fichier de log courant (None = désarmé)
 gps_fix = 0                  # fix_type GPS (0 = pas de fix)
 last_pos = [0.0, 0.0, 0.0]   # dernière LOCAL_POSITION_NED reçue
 aruco_visible = False        # marqueur actuellement visible ?
+last_mode = -1               # dernier custom_mode vu (pour log des changements)
+last_arme = False
+last_status_s = [-1]         # pour le log de statut 1 Hz
 
 # ---------------- MAVLink ----------------
 conn = mavutil.mavlink_connection(PORT, baud=BAUD)
@@ -151,7 +154,7 @@ threading.Thread(target=lambda: ThreadingHTTPServer(('0.0.0.0', STREAM_PORT), Ha
 
 # ---------------- boucle principale ----------------
 def main_loop():
-    global cible, in_offboard, frame_jpeg, gps_fix, last_pos, aruco_visible
+    global cible, in_offboard, frame_jpeg, gps_fix, last_pos, aruco_visible, last_mode, last_arme
     periode = 1.0 / RATE_HZ
     n = 0
     pos0 = None
@@ -201,6 +204,8 @@ def main_loop():
                     if log_f is not None:
                         log_f.write(f'{time.time():.3f} [mav] {m}\n')
             if t == 'GPS_RAW_INT':
+                if m.fix_type != gps_fix:
+                    log_line(f'[mav] GPS fix_type={m.fix_type} sats={m.satellites_visible}')
                 gps_fix = m.fix_type
             elif t == 'HEARTBEAT':
                 arme = bool(m.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
@@ -210,6 +215,11 @@ def main_loop():
                 elif not arme and log_f is not None:
                     log_line('[mav] DÉSARMÉ')
                     close_log()
+                # log à chaque changement de mode ou d'armement
+                if m.custom_mode != last_mode or arme != last_arme:
+                    log_line(f'[mav] mode={m.custom_mode} (offboard={OFFBOARD}) armé={arme} gps_fix={gps_fix}')
+                last_mode = m.custom_mode
+                last_arme = arme
                 if m.custom_mode == OFFBOARD and not in_offboard:
                     in_offboard = True
                     with lock:
@@ -229,6 +239,10 @@ def main_loop():
                         cible = [-TRACK_DIST_M, 0.0, m.z]
                     # sinon (OFFBOARD sans marqueur) : on garde la cible figée = hover
 
+        # statut 1 Hz même sans événement (pour voir si le stream tourne)
+        if int(t_loop) != last_status_s[0]:
+            last_status_s[0] = int(t_loop)
+            log_line(f'[main] statut: mode={last_mode} offboard={in_offboard} gps_fix={gps_fix} aruco={aruco_visible}')
         dt = time.time() - t_loop
         time.sleep(max(0.0, periode - dt))
 
