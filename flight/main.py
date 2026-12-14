@@ -35,8 +35,8 @@ OFFBOARD = 6 << 16           # custom_mode PX4
 TRACK_DIST_M = 2.0           # distance de suivi de l'ArUco (m) — utilisé quand marqueur visible en OFFBOARD
 TARGET_ID = None             # id ArUco attendu (None = tous) — ex: 0
 MAX_DETECT_DIST = 4.0        # rejette les détections fantômes au-delà de cette distance (m)
-LOG_MAV_TYPES = {'HEARTBEAT', 'LOCAL_POSITION_NED', 'ATTITUDE', 'BATTERY_STATUS',
-                 'SYS_STATUS', 'GPS_RAW_INT', 'RC_CHANNELS', 'VFR_HUD'}
+# on loggue TOUS les messages MAVLink sauf le flux IMU brut (trop verbeux)
+LOG_SKIP_TYPES = {'HIGHRES_IMU'}
 
 # ---------------- état partagé ----------------
 lock = threading.Lock()
@@ -213,7 +213,7 @@ def main_loop():
         m = conn.recv_match(blocking=False)
         if m is not None:
             t = m.get_type()
-            if t in LOG_MAV_TYPES:
+            if t not in LOG_SKIP_TYPES:
                 with lock:
                     if log_f is not None:
                         log_f.write(f'{time.time():.3f} [mav] {m}\n')
@@ -259,10 +259,16 @@ def main_loop():
                         cible = [m.x + ned_dx, m.y + ned_dy, m.z]
                     # sinon (OFFBOARD sans marqueur) : on garde la cible figée = hover
 
-        # statut 1 Hz même sans événement (pour voir si le stream tourne)
+        # statut 1 Hz même sans événement : mode, armé, gps, aruco, position, cible
         if int(t_loop) != last_status_s[0]:
             last_status_s[0] = int(t_loop)
-            log_line(f'[main] statut: mode={last_mode} offboard={in_offboard} gps_fix={gps_fix} aruco={aruco_visible}')
+            with lock:
+                p = list(last_pos)
+                c = list(cible) if cible else [0, 0, 0]
+            tv = last_tvec if last_tvec is not None else (0, 0, 0)
+            log_line(f'[main] statut: mode={last_mode} offboard={in_offboard} armé={last_arme} '
+                     f'gps_fix={gps_fix} aruco={aruco_visible} tvec=({tv[0]:.2f},{tv[1]:.2f},{tv[2]:.2f}) '
+                     f'pos=({p[0]:.2f},{p[1]:.2f},{p[2]:.2f}) cible=({c[0]:.2f},{c[1]:.2f},{c[2]:.2f})')
         dt = time.time() - t_loop
         time.sleep(max(0.0, periode - dt))
 
