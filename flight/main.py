@@ -170,6 +170,7 @@ def main_loop():
     with lock:
         cible = [pos0.x, pos0.y, pos0.z] if pos0 is not None else [0.0, 0.0, 0.0]
     log_line(f'[main] stream {RATE_HZ} Hz actif, stream vidéo :{STREAM_PORT}, attente OFFBOARD (switch RC)')
+    open_log()   # le log démarre au lancement de main.py (pas seulement à l'armement)
 
     while not stop.is_set():
         t_loop = time.time()
@@ -215,12 +216,10 @@ def main_loop():
                 gps_fix = m.fix_type
             elif t == 'HEARTBEAT':
                 arme = bool(m.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
-                if arme and log_f is None:
-                    open_log()
+                if arme and not last_arme:
                     log_line('[mav] ARMÉ')
-                elif not arme and log_f is not None:
+                elif not arme and last_arme:
                     log_line('[mav] DÉSARMÉ')
-                    close_log()
                 # log à chaque changement de mode ou d'armement
                 if m.custom_mode != last_mode or arme != last_arme:
                     log_line(f'[mav] mode={m.custom_mode} (offboard={OFFBOARD}) armé={arme} gps_fix={gps_fix}')
