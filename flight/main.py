@@ -50,6 +50,7 @@ aruco_visible = False        # marqueur actuellement visible ?
 last_mode = -1               # dernier custom_mode vu (pour log des changements)
 last_arme = False
 last_status_s = [-1]         # pour le log de statut 1 Hz
+last_rc = {}                 # dernières valeurs des voies RC (détection du switch)
 last_yaw = 0.0               # cap du drone (rad, lu dans ATTITUDE)
 last_tvec = None             # dernière pose ArUco (tvec) détectée
 
@@ -159,7 +160,7 @@ threading.Thread(target=lambda: ThreadingHTTPServer(('0.0.0.0', STREAM_PORT), Ha
 
 # ---------------- boucle principale ----------------
 def main_loop():
-    global cible, in_offboard, frame_jpeg, gps_fix, last_pos, aruco_visible, last_mode, last_arme, last_yaw, last_tvec
+    global cible, in_offboard, frame_jpeg, gps_fix, last_pos, aruco_visible, last_mode, last_arme, last_yaw, last_tvec, last_rc
     periode = 1.0 / RATE_HZ
     n = 0
     pos0 = None
@@ -221,6 +222,13 @@ def main_loop():
                 if m.fix_type != gps_fix:
                     log_line(f'[mav] GPS fix_type={m.fix_type} sats={m.satellites_visible}')
                 gps_fix = m.fix_type
+            elif t == 'RC_CHANNELS':
+                # log chaque changement de voie RC (pour identifier le switch OFFBOARD)
+                for i in range(1, 19):
+                    v = getattr(m, f'chan{i}_raw', 0)
+                    if last_rc.get(i) is not None and abs(v - last_rc[i]) > 30:
+                        log_line(f'[mav] RC voie {i}: {last_rc[i]} -> {v}')
+                    last_rc[i] = v
             elif t == 'HEARTBEAT':
                 arme = bool(m.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
                 if arme and not last_arme:
