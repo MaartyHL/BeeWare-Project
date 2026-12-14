@@ -33,6 +33,8 @@ MAV_FRAME_LOCAL_NED = 1
 TYPE_MASK = 0xFF8            # setpoints en position (x,y,z)
 OFFBOARD = 6 << 16           # custom_mode PX4
 TRACK_DIST_M = 2.0           # distance de suivi de l'ArUco (m) — utilisé quand marqueur visible en OFFBOARD
+TARGET_ID = None             # id ArUco attendu (None = tous) — ex: 0
+MAX_DETECT_DIST = 4.0        # rejette les détections fantômes au-delà de cette distance (m)
 LOG_MAV_TYPES = {'HEARTBEAT', 'LOCAL_POSITION_NED', 'ATTITUDE', 'BATTERY_STATUS',
                  'SYS_STATUS', 'GPS_RAW_INT', 'RC_CHANNELS', 'VFR_HUD'}
 
@@ -186,8 +188,13 @@ def main_loop():
             frame_jpeg = jpg.tobytes()
         if res is not None:
             id_, tvec, rvec = res
-            aruco_visible = True
             tx, ty, tz = float(tvec[0]), float(tvec[1]), float(tvec[2])
+            # filtre anti faux positifs : mauvais id ou distance absurde
+            if (TARGET_ID is not None and id_ != TARGET_ID) or tz > MAX_DETECT_DIST or tz <= 0:
+                aruco_visible = False
+                res = None
+        if res is not None:
+            aruco_visible = True
             last_tvec = (tx, ty, tz)
             # position vision UNIQUEMENT si pas de GPS fiable (sinon GPS prioritaire dehors)
             if gps_fix < 3:
