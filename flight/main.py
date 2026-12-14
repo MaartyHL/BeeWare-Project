@@ -148,7 +148,7 @@ threading.Thread(target=lambda: ThreadingHTTPServer(('0.0.0.0', STREAM_PORT), Ha
 
 # ---------------- boucle principale ----------------
 def main_loop():
-    global cible, in_offboard
+    global cible, in_offboard, frame_jpeg
     periode = 1.0 / RATE_HZ
     n = 0
     pos0 = None
