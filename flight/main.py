@@ -41,6 +41,9 @@ cible = None                 # setpoint de position courant (OFFBOARD)
 in_offboard = False
 frame_jpeg = None            # dernière image annotée (stream)
 log_f = None                 # fichier de log courant (None = désarmé)
+gps_fix = 0                  # fix_type GPS (0 = pas de fix)
+last_pos = [0.0, 0.0, 0.0]   # dernière LOCAL_POSITION_NED reçue
+aruco_visible = False        # marqueur actuellement visible ?
 
 # ---------------- MAVLink ----------------
 conn = mavutil.mavlink_connection(PORT, baud=BAUD)
@@ -148,7 +151,7 @@ threading.Thread(target=lambda: ThreadingHTTPServer(('0.0.0.0', STREAM_PORT), Ha
 
 # ---------------- boucle principale ----------------
 def main_loop():
-    global cible, in_offboard, frame_jpeg
+    global cible, in_offboard, frame_jpeg, gps_fix, last_pos, aruco_visible
     periode = 1.0 / RATE_HZ
     n = 0
     pos0 = None
@@ -176,12 +179,18 @@ def main_loop():
             frame_jpeg = jpg.tobytes()
         if res is not None:
             id_, tvec, rvec = res
-            pos_ned = (-float(tvec[2]), -float(tvec[0]), -float(tvec[1]))
-            conn.mav.vision_position_estimate_send(int(time.time() * 1e6),
-                                                     pos_ned[0], pos_ned[1], pos_ned[2], 0, 0, 0)
+            aruco_visible = True
+            # position vision UNIQUEMENT si pas de GPS fiable (sinon GPS prioritaire dehors)
+            if gps_fix < 3:
+                pos_ned = (-float(tvec[2]), -float(tvec[0]), -float(tvec[1]))
+                # z de la vision non fiable (origine marqueur) : on envoie z=0, le baro gère l'altitude
+                conn.mav.vision_position_estimate_send(int(time.time() * 1e6),
+                                                         pos_ned[0], pos_ned[1], 0.0, 0, 0, 0)
             n += 1
             if n % 30 == 0:
-                log_line(f'[vision] ArUco id={id_} pos_NED=({pos_ned[0]:.2f},{pos_ned[1]:.2f},{pos_ned[2]:.2f})')
+                log_line(f'[vision] ArUco id={id_} tvec=({tvec[0]:.2f},{tvec[1]:.2f},{tvec[2]:.2f}) gps_fix={gps_fix}')
+        else:
+            aruco_visible = False
 
         # --- réception MAVLink ---
         m = conn.recv_match(blocking=False)
@@ -191,7 +200,9 @@ def main_loop():
                 with lock:
                     if log_f is not None:
                         log_f.write(f'{time.time():.3f} [mav] {m}\n')
-            if t == 'HEARTBEAT':
+            if t == 'GPS_RAW_INT':
+                gps_fix = m.fix_type
+            elif t == 'HEARTBEAT':
                 arme = bool(m.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
                 if arme and log_f is None:
                     open_log()
@@ -203,14 +214,20 @@ def main_loop():
                     in_offboard = True
                     with lock:
                         c = list(cible)
-                    # si le marqueur est visible : cible = point à TRACK_DIST_M du marqueur
                     log_line(f'[mav] OFFBOARD — hover figé x={c[0]:.2f} y={c[1]:.2f} z={c[2]:.2f}')
                 elif m.custom_mode != OFFBOARD and in_offboard:
                     in_offboard = False
                     log_line('[mav] retour manuel — nouvelle cible au prochain OFFBOARD')
-            elif t == 'LOCAL_POSITION_NED' and not in_offboard:
+            elif t == 'LOCAL_POSITION_NED':
                 with lock:
-                    cible = [m.x, m.y, m.z]   # en manuel : la cible suit la position
+                    last_pos = [m.x, m.y, m.z]
+                    if not in_offboard:
+                        cible = [m.x, m.y, m.z]   # en manuel : la cible suit la position
+                    elif aruco_visible:
+                        # OFFBOARD + marqueur visible : cible = point à TRACK_DIST_M du marqueur,
+                        # centré (x=-TRACK_DIST, y=0 dans le repère marqueur), altitude courante
+                        cible = [-TRACK_DIST_M, 0.0, m.z]
+                    # sinon (OFFBOARD sans marqueur) : on garde la cible figée = hover
 
         dt = time.time() - t_loop
         time.sleep(max(0.0, periode - dt))
