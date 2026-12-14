@@ -81,6 +81,7 @@ stop = threading.Event()
 def stream_setpoints():
     periode = 1.0 / RATE_HZ
     t_next = time.time()
+    n = 0
     while not stop.is_set():
         with lock:
             c = list(cible) if cible is not None else None
@@ -89,6 +90,9 @@ def stream_setpoints():
             conn.mav.set_position_target_local_ned_send(
                 t_ms, conn.target_system, conn.target_component,
                 MAV_FRAME_LOCAL_NED, TYPE_MASK, c[0], c[1], c[2], 0, 0, 0, 0, 0, 0, 0, 0)
+            n += 1
+            if n % 60 == 0:
+                log_line(f'[main] {n} setpoints envoyés (cible x={c[0]:.2f} y={c[1]:.2f} z={c[2]:.2f})')
         t_next += periode
         time.sleep(max(0.0, t_next - time.time()))
 
@@ -96,7 +100,16 @@ threading.Thread(target=stream_setpoints, daemon=True).start()
 
 # ---------------- caméra + ArUco ----------------
 W, H = 1440, 1080
-picam2 = Picamera2()
+picam2 = None
+for tentative in range(3):   # la caméra peut être occupée par un autre process
+    try:
+        picam2 = Picamera2()
+        break
+    except RuntimeError as e:
+        print(f'[main] caméra occupée (tentative {tentative+1}/3): {e}', flush=True)
+        time.sleep(2)
+if picam2 is None:
+    raise SystemExit('ERREUR: caméra indisponible — un autre process l\'utilise ? (pgrep -af python3)')
 cfg = picam2.create_video_configuration(main={"size": (W, H), "format": "YUV420"})
 picam2.configure(cfg)
 picam2.start()
