@@ -83,16 +83,19 @@ def stream_setpoints():
     t_next = time.time()
     n = 0
     while not stop.is_set():
-        with lock:
-            c = list(cible) if cible is not None else None
-        if c is not None:
-            t_ms = int(time.time() * 1000) & 0xFFFFFFFF
-            conn.mav.set_position_target_local_ned_send(
-                t_ms, conn.target_system, conn.target_component,
-                MAV_FRAME_LOCAL_NED, TYPE_MASK, c[0], c[1], c[2], 0, 0, 0, 0, 0, 0, 0, 0)
-            n += 1
-            if n % 60 == 0:
-                log_line(f'[main] {n} setpoints envoyés (cible x={c[0]:.2f} y={c[1]:.2f} z={c[2]:.2f})')
+        try:
+            with lock:
+                c = list(cible) if cible is not None else None
+            if c is not None:
+                t_ms = int(time.time() * 1000) & 0xFFFFFFFF
+                conn.mav.set_position_target_local_ned_send(
+                    t_ms, conn.target_system, conn.target_component,
+                    MAV_FRAME_LOCAL_NED, TYPE_MASK, c[0], c[1], c[2], 0, 0, 0, 0, 0, 0, 0, 0)
+                n += 1
+                if n % 60 == 0:
+                    log_line(f'[main] {n} setpoints envoyés (cible x={c[0]:.2f} y={c[1]:.2f} z={c[2]:.2f})')
+        except Exception as e:
+            log_line(f'[main] ERREUR stream setpoints: {e!r} — on continue')
         t_next += periode
         time.sleep(max(0.0, t_next - time.time()))
 
