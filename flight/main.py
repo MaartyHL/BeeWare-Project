@@ -6,6 +6,7 @@
 #   - logs : messages MAVLink + événements Python, un fichier par vol, 5 derniers conservés
 #   - mode : MANUEL (pilote RC) / OFFBOARD (switch RC canal 4) -> hover ou suivi ArUco
 #   - la Pi ne touche JAMAIS à l'armement (le pilote arme/désarme en manuel)
+import math
 import os
 import sys
 import glob
@@ -47,6 +48,8 @@ aruco_visible = False        # marqueur actuellement visible ?
 last_mode = -1               # dernier custom_mode vu (pour log des changements)
 last_arme = False
 last_status_s = [-1]         # pour le log de statut 1 Hz
+last_yaw = 0.0               # cap du drone (rad, lu dans ATTITUDE)
+last_tvec = None             # dernière pose ArUco (tvec) détectée
 
 # ---------------- MAVLink ----------------
 conn = mavutil.mavlink_connection(PORT, baud=BAUD)
@@ -154,7 +157,7 @@ threading.Thread(target=lambda: ThreadingHTTPServer(('0.0.0.0', STREAM_PORT), Ha
 
 # ---------------- boucle principale ----------------
 def main_loop():
-    global cible, in_offboard, frame_jpeg, gps_fix, last_pos, aruco_visible, last_mode, last_arme
+    global cible, in_offboard, frame_jpeg, gps_fix, last_pos, aruco_visible, last_mode, last_arme, last_yaw, last_tvec
     periode = 1.0 / RATE_HZ
     n = 0
     pos0 = None
@@ -183,15 +186,18 @@ def main_loop():
         if res is not None:
             id_, tvec, rvec = res
             aruco_visible = True
+            tx, ty, tz = float(tvec[0]), float(tvec[1]), float(tvec[2])
+            last_tvec = (tx, ty, tz)
             # position vision UNIQUEMENT si pas de GPS fiable (sinon GPS prioritaire dehors)
             if gps_fix < 3:
-                pos_ned = (-float(tvec[2]), -float(tvec[0]), -float(tvec[1]))
-                # z de la vision non fiable (origine marqueur) : on envoie z=0, le baro gère l'altitude
                 conn.mav.vision_position_estimate_send(int(time.time() * 1e6),
-                                                         pos_ned[0], pos_ned[1], 0.0, 0, 0, 0)
+                                                         -tz, -tx, 0.0, 0, 0, 0)
             n += 1
-            if n % 30 == 0:
-                log_line(f'[vision] ArUco id={id_} tvec=({tvec[0]:.2f},{tvec[1]:.2f},{tvec[2]:.2f}) gps_fix={gps_fix}')
+            if n % 15 == 0:   # log vision ~2 Hz : détection + coordonnées + cible
+                with lock:
+                    c = list(cible) if cible else [0, 0, 0]
+                log_line(f'[vision] ArUco id={id_} tvec=({tx:.2f},{ty:.2f},{tz:.2f}) '
+                         f'gps_fix={gps_fix} offboard={in_offboard} cible=({c[0]:.2f},{c[1]:.2f},{c[2]:.2f})')
         else:
             aruco_visible = False
 
@@ -228,15 +234,23 @@ def main_loop():
                 elif m.custom_mode != OFFBOARD and in_offboard:
                     in_offboard = False
                     log_line('[mav] retour manuel — nouvelle cible au prochain OFFBOARD')
+            elif t == 'ATTITUDE':
+                last_yaw = m.yaw
             elif t == 'LOCAL_POSITION_NED':
                 with lock:
                     last_pos = [m.x, m.y, m.z]
                     if not in_offboard:
                         cible = [m.x, m.y, m.z]   # en manuel : la cible suit la position
-                    elif aruco_visible:
-                        # OFFBOARD + marqueur visible : cible = point à TRACK_DIST_M du marqueur,
-                        # centré (x=-TRACK_DIST, y=0 dans le repère marqueur), altitude courante
-                        cible = [-TRACK_DIST_M, 0.0, m.z]
+                    elif aruco_visible and last_tvec is not None:
+                        # SUIVI : recentrer le marqueur à TRACK_DIST_M.
+                        # décalage à corriger en repère drone : avancer de (tz - D), aller à droite de tx
+                        tx, tz = last_tvec[0], last_tvec[2]
+                        dx_body = tz - TRACK_DIST_M     # avance si le marqueur est plus loin que D
+                        dy_body = tx                     # décale latéralement pour centrer
+                        # rotation corps -> NED avec le cap
+                        ned_dx = math.cos(last_yaw) * dx_body + math.sin(last_yaw) * dy_body
+                        ned_dy = -math.sin(last_yaw) * dx_body + math.cos(last_yaw) * dy_body
+                        cible = [m.x + ned_dx, m.y + ned_dy, m.z]
                     # sinon (OFFBOARD sans marqueur) : on garde la cible figée = hover
 
         # statut 1 Hz même sans événement (pour voir si le stream tourne)
